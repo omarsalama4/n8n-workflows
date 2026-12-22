@@ -1,0 +1,339 @@
+{
+  "name": "Chatbot 03 · CRM enrichment and memory",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ctx",
+              "type": "object"
+            },
+            {
+              "name": "op",
+              "type": "string"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "047fa490-a4c6-4436-a975-76fb586837b5",
+      "name": "03.01 · Main conversation only",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "23e7954e-13e3-4a78-9289-53eacacf9631",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"enrich\": \"facts memory_delta\"},op)||!keys(a,({\"enrich\": \"facts memory_delta\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+      },
+      "id": "9ea4f503-2f8a-414e-81f5-69d119ee3074",
+      "name": "03.01 · Require parent and evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(!Array.isArray(a.facts)||a.facts.length>16||!keys(a.memory_delta,'recent_summary pending_requests closed_refs durable_context'))return reject('invalid_delta');\nif(c.scope?.access!=='verified'||!c.scope.permissions.includes('enrich'))return reject('no_enrichment_access');\nif(c.scope.targets.length!==1)return c.scope.targets.length?need('business_context'):hold('defer_to_line_or_booking');\nconst t=c.scope.targets[0];\nif(!ref(t.id)||t.company!==c.scope.company||![0,8,24].includes(t.category)||!t.active||!ref(t.version))return reject('invalid_target');\nreturn emit({...x,t});"
+      },
+      "id": "5745cddb-c8fd-4e8f-8cd4-2f36226aae5c",
+      "name": "03.02–04 · Reuse unique linked deal or defer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'crm.deal.get.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id:$json.t.id} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "8456d495-5a8f-4813-8b79-ff39e2f7987b",
+      "name": "03.02 · Refresh deal version",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Bind fresh target and compare version before patching."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\n// Allowlisted CRM fields: fact key -> [field code, optional map from value to list option ID]. REPLACE with your own fields.\nconst rules={country:['UF_CRM_APP_COUNTRY',{KSA:'REPLACE_WITH_OPTION_ID',UAE:'REPLACE_WITH_OPTION_ID'}],interest:['UF_CRM_APP_INTEREST',{bookkeeping:'REPLACE_WITH_OPTION_ID',tax:'REPLACE_WITH_OPTION_ID',accounting_software:'REPLACE_WITH_OPTION_ID'}],current_system:['UF_CRM_APP_CURRENT_SYSTEM'],pain:['UF_CRM_APP_PAIN_POINTS']};\nconst patch={},fields=[],t=x.t;\nfor(const f of a.facts){\n if(!keys(f,'key value precision source_ref span')||!Object.hasOwn(rules,f.key)||!str(f.value,200)||!str(f.span,320)||!msg(f.source_ref)?.text.includes(f.span)||f.precision!=='exact'||a.facts.filter(g=>g?.key===f.key).length!==1){fields.push({status:'withheld'});continue}\n const [key,map]=rules[f.key],v=map?(Object.hasOwn(map,f.value)?map[f.value]:null):f.value;\n const value=f.key==='interest'?[v]:v, prior=t.fields?.[key];\n const supported=map?c.approved_evidence?.some(e=>e.key===f.key&&e.value===f.value&&e.span===f.span&&e.source_ref===f.source_ref):f.span===f.value;\n let status='restricted';\n if(v&&supported&&t.writable?.includes(key)&&Object.hasOwn(t.fields||{},key)&&!/^(unknown|none|n\\/a|test|-)$/i.test(f.value)){\n if(JSON.stringify(prior)===JSON.stringify(value))status='unchanged';\n else if(prior==null||prior===''||Array.isArray(prior)&&!prior.length){patch[key]=value;status='proposed'}else status='conflict'}\n fields.push({key:f.key,status})}\nreturn emit({...x,patch,fields});"
+      },
+      "id": "6001e6b8-504d-4f20-8f33-91003243a65f",
+      "name": "03.05–06 · Build minimal allowlisted patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst d=a.memory_delta,t=x.t,pending=new Map((t.pending_requests||[]).map(p=>[p.request_ref,p]));\nif(!Array.isArray(d.pending_requests||[])||!Array.isArray(d.closed_refs||[]))return reject('bad_pending');\nfor(const r of d.closed_refs||[])if(c.verified_closed?.includes(r))pending.delete(r);\nfor(const p of d.pending_requests||[]){\nif(!keys(p,'request_ref intent needed_input')||!msg(p.request_ref)||!ref(p.intent)||!str(p.needed_input,120))return reject('bad_pending');\npending.set(p.request_ref,{...p,company:t.company,status:'pending',updated_at:c.received_at})}\nif(pending.size>8)return hold('pending_overflow');\nif(d.recent_summary!==undefined&&!str(d.recent_summary,800))return reject('summary_size');\nconst durable=[t.durable_context||'',...x.fields.filter(f=>f.status==='proposed').map(f=>f.key+' = '+a.facts.find(g=>g.key===f.key).value)].filter(Boolean).join('\\n');\nif(durable.length>1200)return hold('memory_overflow');\nconst memory={durable_context:durable,recent_summary:d.recent_summary||t.recent_summary,pending_requests:[...pending.values()],last_message_ref:c.session+':'+c.messages.at(-1).ref};\nreturn emit({...x,memory,key:JSON.stringify(['enrich',t.id,c.session,c.event_key])});"
+      },
+      "id": "a82b61c8-6234-4258-83b1-113e979e9edd",
+      "name": "03.07 · Merge pending requests and two summaries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(c.fresh_version!==x.t.version)return hold('stale_target',{field_results:x.fields,memory_saved:false});\nif(!(c.mode==='synthetic'&&c.session==='demo-session'&&c.sender==='demo-customer'))return hold('writes_disabled',{field_results:x.fields,memory_saved:false});\nconst preview={APP_BOT_CONTEXT:x.memory.durable_context,APP_BOT_LAST_SUMMARY:x.memory.recent_summary,APP_BOT_PENDING_REQUESTS:JSON.stringify(x.memory.pending_requests),APP_BOT_LAST_MESSAGE_ID:x.memory.last_message_ref,APP_BOT_MEMORY_UPDATED_AT:c.received_at};\nreturn emit({...x,preview});"
+      },
+      "id": "3e0e5411-8f31-48c4-ace3-eeed3b15305b",
+      "name": "03.08 · Check version and build memory preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'crm.deal.update.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id:$json.t.id,fields:$json.patch} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "58891444-50d9-4f57-8da8-dc3c5c91e226",
+      "name": "03.09 · Apply approved differences",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Disabled. Memory fields unmapped. Never write comments."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'crm.deal.get.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id:$json.t.id} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "ae7e3970-57e3-4481-8517-1a2de17b43c7",
+      "name": "03.10 · Verify fields",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2016,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Require matching target and read-back for each value."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nreturn result('needs_input','simulation_only',{simulation:true,patch:x.patch,memory:x.preview},[],'review',{field_results:x.fields,memory_saved:false});"
+      },
+      "id": "23089278-445c-4856-9b43-88883ac35b72",
+      "name": "03.11 · Report differences without persistence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "03.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "03.01 · Require parent and evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.01 · Require parent and evidence": {
+      "main": [
+        [
+          {
+            "node": "03.02–04 · Reuse unique linked deal or defer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.02–04 · Reuse unique linked deal or defer": {
+      "main": [
+        [
+          {
+            "node": "03.02 · Refresh deal version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.02 · Refresh deal version": {
+      "main": [
+        [
+          {
+            "node": "03.05–06 · Build minimal allowlisted patch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.05–06 · Build minimal allowlisted patch": {
+      "main": [
+        [
+          {
+            "node": "03.07 · Merge pending requests and two summaries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.07 · Merge pending requests and two summaries": {
+      "main": [
+        [
+          {
+            "node": "03.08 · Check version and build memory preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.08 · Check version and build memory preview": {
+      "main": [
+        [
+          {
+            "node": "03.09 · Apply approved differences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.09 · Apply approved differences": {
+      "main": [
+        [
+          {
+            "node": "03.10 · Verify fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.10 · Verify fields": {
+      "main": [
+        [
+          {
+            "node": "03.11 · Report differences without persistence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

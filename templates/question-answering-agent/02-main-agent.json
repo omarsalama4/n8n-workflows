@@ -1,0 +1,388 @@
+{
+  "name": "QA agent 02 · Main agent loop",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question_id",
+              "type": "string"
+            },
+            {
+              "name": "parent_execution_id",
+              "type": "string"
+            },
+            {
+              "name": "started_ms",
+              "type": "number"
+            },
+            {
+              "name": "claimed",
+              "type": "boolean"
+            },
+            {
+              "name": "question",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "f657e36c-54c6-4605-ba2f-70e3d69e5c08",
+      "name": "Claim the question",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -32,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "agentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_MAIN_AGENT_ID"
+        },
+        "message": "={{ JSON.stringify($json.claimed === true ? {question:$json.question} : {observation:$json.observation}) }}",
+        "useStructuredOutput": true,
+        "schemaType": "manual",
+        "outputSchema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"tool\": {\"type\": \"string\", \"enum\": [\"fast_answer\", \"search_documents\", \"get_client_memory\", \"propose_client_memory_note\", \"propose_answer\"]}, \"arguments_json\": {\"type\": \"string\"}}, \"required\": [\"tool\", \"arguments_json\"]}",
+        "advanced": {
+          "enableStreaming": false,
+          "session": {
+            "session": {
+              "sessionIdType": "customKey",
+              "sessionKey": "={{ 'qa-' + $('Claim the question').first().json.question_id }}"
+            }
+          },
+          "allowOtherNodesData": false
+        }
+      },
+      "id": "a52ad8bf-50d0-4a00-9a45-d31650272275",
+      "name": "Main Agent",
+      "type": "n8n-nodes-base.messageAnAgent",
+      "typeVersion": 3.1,
+      "position": [
+        160,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "agentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_BACKUP_AGENT_ID"
+        },
+        "message": "={{ JSON.stringify($json.observation !== undefined ? {observation:$json.observation} : {question:$('Claim the question').first().json.question}) }}",
+        "useStructuredOutput": true,
+        "schemaType": "manual",
+        "outputSchema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"tool\": {\"type\": \"string\", \"enum\": [\"fast_answer\", \"search_documents\", \"get_client_memory\", \"propose_client_memory_note\", \"propose_answer\"]}, \"arguments_json\": {\"type\": \"string\"}}, \"required\": [\"tool\", \"arguments_json\"]}",
+        "advanced": {
+          "enableStreaming": false,
+          "session": {
+            "session": {
+              "sessionIdType": "customKey",
+              "sessionKey": "={{ 'qa-backup-' + $('Claim the question').first().json.question_id }}"
+            }
+          },
+          "allowOtherNodesData": false
+        }
+      },
+      "id": "a0566fbb-8a5b-41dc-8406-d426f62103b2",
+      "name": "Main Agent (backup)",
+      "type": "n8n-nodes-base.messageAnAgent",
+      "typeVersion": 3.1,
+      "position": [
+        160,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Only the authenticated claim supplies the scope. No model-chosen endpoints or identifiers.\nconst { question_id, claimed } = $('Claim the question').last().json;\nif (claimed !== true || !question_id) throw new Error('MCP claim missing');\nconst decision = $input.first().json.structuredOutput;\nconst allowed = {\n  fast_answer: [],\n  get_client_memory: [],\n  search_documents: ['query'],\n  propose_client_memory_note: ['text', 'category', 'evidence_quote', 'supersedes_note_id'],\n  propose_answer: ['action', 'answer', 'citations', 'reason', 'handover', 'unresolved_parts'],\n};\nconst fail = () => { throw new Error('Invalid JSON tool schema'); };\nif (!decision || typeof decision.tool !== 'string' ||\n    !Object.hasOwn(allowed, decision.tool) || typeof decision.arguments_json !== 'string' ||\n    decision.arguments_json.length > 8000) fail();\nconst { tool } = decision;\nlet args;\ntry { args = JSON.parse(decision.arguments_json); } catch { fail(); }\nif (!args || typeof args !== 'object' || Array.isArray(args) ||\n    Object.keys(args).some(k => !allowed[tool].includes(k))) fail();\nif (tool === 'search_documents' && (typeof args.query !== 'string' ||\n    !args.query.trim() || args.query.length > 500)) fail();\nif (tool === 'propose_client_memory_note' && (!args.text || !args.category || !args.evidence_quote)) fail();\n// Tokens of every agent turn so far, so the run records what answering cost and which\n// model wrote the answer (the backup takes over for the rest of the question once it starts).\nconst turn = $input.first().json;\nconst checked = $('Check tool result');\nconst before = (checked.isExecuted && checked.last().json.meter) || {};\nconst meter = {\n  tokens_in: (before.tokens_in || 0) + (Number(turn.usage?.promptTokens) || 0),\n  tokens_out: (before.tokens_out || 0) + (Number(turn.usage?.completionTokens) || 0),\n  backup: $('Main Agent (backup)').isExecuted === true,\n};\nif (tool === 'fast_answer') return [{json:{fast:true,question_id,meter}}];\nreturn [{json:{fast:false,meter,rpc:{jsonrpc:'2.0',id:$runIndex+1,method:'tools/call',\n  params:{name:tool,arguments:{...args,question_id}}}}}];"
+      },
+      "id": "c218fcd7-da3c-45b5-a208-2bf4403c7706",
+      "name": "Bind tool request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_03_ROUTER_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request": "={{ $json }}"
+          },
+          "schema": [
+            {
+              "id": "request",
+              "displayName": "request",
+              "type": "object",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "aa82bfc1-e74a-4285-bc51-13c1d92c2977",
+      "name": "03 Tool router",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        784,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Customer-facing text never originates from this node. Only the backend ends a proposal.\nconst result = $input.first().json.result;\nconst observation = result?.structuredContent;\nif (!observation || result.isError !== false) throw new Error('MCP tool failed');\nconst request = $('Bind tool request').last().json;\nconst proposal = request.rpc?.params?.name === 'propose_answer';\nif (proposal && typeof observation.done !== 'boolean') throw new Error('Invalid proposal schema');\nif (proposal && observation.done) return [{json:{done:true,meter:request.meter}}];\nif ($runIndex >= 11) throw new Error('Max iterations reached');\nreturn [{json:{done:false,observation,meter:request.meter}}];"
+      },
+      "id": "cac280b1-4ed8-490f-ba41-a1b63e219da9",
+      "name": "Check tool result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "73a4ff18-462d-4c0a-840f-3b34efaaf6ad",
+              "leftValue": "={{ $json.done === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a97487ad-24d9-4192-9655-1c075e53a24b",
+      "name": "Proposal complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1296,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ff78cc25-de7a-4129-a772-165fb79d8d47",
+      "name": "Return proposal",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        -64
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a8431374-2ed3-4b10-9539-9f6b75c2da9e",
+      "name": "Next turn",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        784,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "34a20030-3950-46fa-9927-b31afa7e5347",
+              "leftValue": "={{ $('Main Agent (backup)').isExecuted === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "011f306d-fc9d-4f9e-8057-62b8adeee8a9",
+      "name": "Backup in use?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        528,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Claim the question": {
+      "main": [
+        [
+          {
+            "node": "Main Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main Agent": {
+      "main": [
+        [
+          {
+            "node": "Bind tool request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Main Agent (backup)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main Agent (backup)": {
+      "main": [
+        [
+          {
+            "node": "Bind tool request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bind tool request": {
+      "main": [
+        [
+          {
+            "node": "03 Tool router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 Tool router": {
+      "main": [
+        [
+          {
+            "node": "Check tool result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check tool result": {
+      "main": [
+        [
+          {
+            "node": "Proposal complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proposal complete?": {
+      "main": [
+        [
+          {
+            "node": "Return proposal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next turn": {
+      "main": [
+        [
+          {
+            "node": "Backup in use?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backup in use?": {
+      "main": [
+        [
+          {
+            "node": "Main Agent (backup)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Main Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

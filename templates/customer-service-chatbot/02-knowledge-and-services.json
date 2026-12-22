@@ -1,0 +1,402 @@
+{
+  "name": "Chatbot 02 · Knowledge and services",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ctx",
+              "type": "object"
+            },
+            {
+              "name": "op",
+              "type": "string"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "041e78fc-2e73-4a15-8f65-3ec620511ed6",
+      "name": "02.01 · Main conversation only",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7a49ca2d-0bf3-44df-8941-c419a91b2327",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"search_company_knowledge\": \"question service market\"},op)||!keys(a,({\"search_company_knowledge\": \"question service market\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+      },
+      "id": "86c4a7cb-dfee-45ef-a919-0276699215f7",
+      "name": "02.01 · Reject unscoped searches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.ctx && String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim() !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "df2ee1d6-46bd-4afd-9624-a6f0e81056ca",
+      "name": "02.02 · Knowledge base connected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/api/' + m[1] + '/' + m[2] + '/note.collection.list'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {pagination:{limit:200}} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "d5e2ef2e-1308-4f92-88c4-8409840f487d",
+      "name": "02.02 · Find Chatbot knowledge base",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        -208
+      ],
+      "notesInFlow": true,
+      "disabled": false,
+      "notes": "Read only. The webhook needs only the knowledge base permission.",
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/api/' + m[1] + '/' + m[2] + '/note.document.tree.list'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {collectionId: ($json.result?.items || []).find(k => !k.isArchived && String(k.name).trim().toLowerCase() === 'chatbot')?.id || 0} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "d84abdf2-dfa4-4f37-bbcf-afc9f0ecb000",
+      "name": "02.02 · Read page list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        896,
+        -208
+      ],
+      "notesInFlow": true,
+      "disabled": false,
+      "notes": "Read only.",
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "jsCode": "// Only pages under the top page \"Approved\" are used. The country comes from the page title or a page above it.\nconst items=$input.first()?.json?.result?.items||[],out=[];\nconst top=items.find(n=>/^\\s*(approved|معتمد)\\s*$/i.test(n.title||''));\nconst country=(t,above)=>/\\b(uae|emirates)\\b|إمارات|امارات/i.test(t)?'UAE':/\\b(ksa|saudi)\\b|سعودي/i.test(t)?'KSA':above;\nconst walk=(list,market)=>{for(const n of list||[]){const m=country(n.title||'',market);out.push({json:{id:n.id,title:n.title||'',market:m}});walk(n.children,m)}};\nwalk(top?.children,'global');\nreturn out.length?out.slice(0,20):[{json:{id:0,none:true}}];"
+      },
+      "id": "5f911060-d2ad-4dff-bca0-57dddb4d7924",
+      "name": "02.02 · Pick approved pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/api/' + m[1] + '/' + m[2] + '/note.document.get'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id:$json.id} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "d2334c44-5bcf-4de0-8cc4-9cd5104af612",
+      "name": "02.02 · Read approved pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1344,
+        -208
+      ],
+      "notesInFlow": true,
+      "disabled": false,
+      "notes": "Read only.",
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn approved knowledge base pages into passages. Each heading is one topic with English, Arabic and optional keywords.\nconst x=$('02.01 · Reject unscoped searches').first().json,c=x.ctx,pages=$('02.02 · Pick approved pages').all().map(v=>v.json);\n// Heading names that map to the standard topics. REPLACE with your own headings.\nconst known={'overview':'overview','service a':'service_a','service b':'service_b','software':'software','integrations':'integrations','moving your data':'migration','free trial':'trial','support':'support','software prices':'price_software','service prices':'price_services'};\nconst words={};\nconst clean=s=>s.replace(/\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>])/g,'$1').replace(/\\*\\*|__/g,'').replace(/\\s+/g,' ').trim();\nconst entries=[];\nfor(const {json} of $input.all()){\n const d=json?.result?.item,page=d&&pages.find(p=>String(p.id)===String(d.id));\n if(!page||d.isArchived||d.isTrashed||typeof d.markdown!=='string')continue;\n const parts=[];let now={title:page.title,lines:[]};\n for(const line of d.markdown.split(/\\r?\\n/)){const h=line.match(/^\\s*#{1,6}\\s+(.+)$/);if(h){parts.push(now);now={title:clean(h[1]),lines:[]}}else now.lines.push(line)}\n parts.push(now);\n parts.forEach((p,n)=>{\n  const text={en:[],ar:[],keywords:[]};let at=null;\n  for(const raw of p.lines){const line=clean(raw.replace(/^\\s*[-*+]\\s+/,''));if(!line)continue;\n   const m=line.match(/^(English|EN|العربية|عربي|Arabic|AR|Keywords|كلمات البحث)\\s*[:：]\\s*(.*)$/i);\n   if(m){at=/^(english|en)$/i.test(m[1])?'en':/^(keywords|كلمات البحث)$/i.test(m[1])?'keywords':'ar';if(m[2])text[at].push(m[2])}\n   else if(at)text[at].push(line)}\n  const name=p.title.toLowerCase().trim(),slug=name.replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40);\n  const topic=known[name]||'kb_'+(slug||page.id+'_'+n),price=topic.startsWith('price_');\n  const aliases=price?[]:[p.title,...(words[topic]||'').split('|'),...text.keywords.join(',').split(/[,،|]/)].map(s=>s.trim()).filter(s=>s.length>1);\n  for(const language of ['en','ar']){const body=text[language].join(' ');if(!body)continue;\n   entries.push({id:'kb-'+page.id+'-'+n+'-'+topic,segment:'kb-'+page.id+'-'+n+'-'+topic+'.'+language,market:page.market,topic,service:topic,language,text:body,version:'bitrix-live',approved:true,active:true,...(price?{price_approved:true}:{}),aliases,valid_from:'2020-01-01',valid_to:'2100-01-01'})}\n });\n}\n// Without a readable page the bot has no approved answer. It never falls back to the demo wording.\nif(!entries.length)return [{json:{operation_ref:c.operation_ref,status:'failed',reason_code:'knowledge_base_unavailable',safe_data:{gaps:[]},evidence_refs:[],missing_fields:[],field_results:[],next_step:'staff'}}];\nreturn [{json:{...x,ctx:{...c,mode:'knowledge_base',registry:entries,passages:entries}}}];"
+      },
+      "id": "1f5386b4-963e-43f3-8571-026511b7327f",
+      "name": "02.02 · Turn pages into answers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s);\nif(rows.length!==1)return result('rejected','single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(!str(a.question,1200))return need('question');\nconst question=a.question.replace(/\\S+@\\S+|https?:\\S+|[\\d٠-٩][\\d٠-٩ ()+-]{6,}/gi,' ').trim().toLowerCase();\nif(!question)return need('question');\n// Topic words cover English, Arabic and Franco (Arabic in Latin letters). Matching ignores Arabic prefixes such as \"ال\" and \"لل\".\n// Each topic: [service, 'alias|alias|...']. REPLACE these with your own services and the words customers use.\nconst T={\n overview:['software','what do you do|what do you offer|your services|what services|about you|بتعملوا ايه|بتقدموا ايه|خدماتكم|ايه الخدمات|وش تقدمون|ايش تقدمون|bte3melo eh|khadamatko'],\n service_a:['service_a','REPLACE_WITH_SERVICE_A_ALIASES|service a'],\n service_b:['service_b','REPLACE_WITH_SERVICE_B_ALIASES|service b'],\n software:['software','software|system|platform|program|app|برنامج|سيستم|نظام|منصة|تطبيق|barnameg|system'],\n integrations:['software','integrate|integration|integrations|connect|api|ربط|تكامل|يتربط|rabt'],\n migration:['support','migrate|migration|move from|switch from|import my data|excel|onboarding|setup|set up|نقل البيانات|انقل بياناتي|اكسل|na2l'],\n trial:['software','trial|free trial|try it|demo account|تجربة|تجربة مجانية|اجرب|جرب|tagroba'],\n support:['support','support|customer service|contact you|languages|speak arabic|الدعم|دعم فني|خدمة العملاء|da3m']};\nconst PRICE=/\\b(price|prices|pricing|cost|costs|how much|fees?|quote|rates?|subscription|plans?|packages?|discount|bkam|bekam|as3ar|se3r|eshterak)\\b|سعر|اسعار|أسعار|بكام|بكم|كم تكلف|تكلف|اشتراك|باقات|باقة|خصم|رسوم/i;\n// Demo wording only. Replace with your own approved answers, or connect the knowledge base below.\nconst web=(market,topic,en,ar,price)=>[['en',en],['ar',ar]].map(([language,text])=>({id:'web-'+market+'-'+topic,catalog:1,market,topic,service:(T[topic]||['pricing'])[0],language,text,version:'demo-v1',approved:true,synthetic:true,review:'pending',source:'demo',valid_from:'2026-01-01',valid_to:'2099-01-01',...(price?{price_approved:true}:{}),aliases:(T[topic]?.[1]||'').split('|').filter(Boolean)}));\nconst fixture=[\n...web('UAE','overview','We offer Service A and Service B, and a platform you can use yourself.','نقدم الخدمة أ والخدمة ب، ومنصة تقدر تستخدمها بنفسك.'),\n...web('UAE','service_a','Our team can handle Service A for you every month.','فريقنا يقدر يتولى الخدمة أ لك كل شهر.'),\n...web('UAE','trial','There is a free trial, with no card needed.','فيه تجربة مجانية، ومن غير بطاقة.'),\n...web('UAE','price_software','The Starter plan is USD 10 a month before tax.','باقة Starter بـ 10 USD في الشهر قبل الضريبة.',1),\n...web('KSA','overview','We offer Service A and Service B in Saudi Arabia.','نقدم الخدمة أ والخدمة ب في السعودية.'),\n...web('KSA','support','You can reach support by email, phone and chat.','تقدر تتواصل مع الدعم بالإيميل والجوال والشات.')\n];\nconst demo=c.mode==='synthetic'&&c.session==='demo-session'&&c.sender==='demo-customer';\n// Paste the reviewed 07 candidate here after sign-off. Demo entries never serve channel traffic.\nconst approvedSnapshot=[];\nconst embedded=demo?fixture.map(p=>({...p,segment:p.id+'.'+p.language})):approvedSnapshot.filter(p=>!p.synthetic&&p.approved===true);\nconst norm=s=>' '+s.toLowerCase().normalize('NFKC').replace(/[\\u064B-\\u0652ـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim().split(' ').map(w=>/^[\\u0600-\\u06ff]/.test(w)?w.replace(/^[وف]?(?:[بك]?ال|لل)(?=.{3})/,''):w).join(' ')+' ';\nconst q=norm(question),market=a.market??c.market;\nif(!ref(market))return need('market');\nconst lang=c.language||(/[\\u0600-\\u06ff]/.test(question)?'ar':'en');\nconst registry=embedded.length?embedded:(c.registry||[]);\nif(!registry.length)return hold('no_approved_snapshot');\nconst here=registry.filter(r=>[market,'global'].includes(r.market)&&r.language===lang);\nconst says=t=>q.includes(norm(t));\nconst found=[...new Set(registry.filter(r=>r.aliases?.some(t=>norm(t).trim()&&says(t))).map(r=>r.topic))].filter(t=>!a.service||T[t]?.[0]===a.service||registry.some(r=>r.topic===t&&r.service===a.service));\nconst asksPrice=PRICE.test(question);\nlet topics=found.filter(t=>!t.startsWith('price_'));\n// \"do you support X\" asks about X, not about customer support.\nif(topics.length>1&&/\\b(do|does|can) (you|it) support\\b/.test(question))topics=topics.filter(t=>t!=='support');\nif(asksPrice){\n const services=topics.some(t=>['service_a','service_b'].includes(t)),prod=topics.some(t=>['software','integrations'].includes(t));\n const p=[...(services?['price_services']:[]),...(prod||!services?['price_software']:[])];\n // Someone asking only for a price gets the price first, not a general description.\n topics=[...p,...topics.filter(t=>!['software','service_a','service_b'].includes(t))];\n}\nif(topics.length>1)topics=topics.filter(t=>t!=='overview');\ntopics=topics.slice(0,4);\nconst gaps=topics.filter(t=>!here.some(r=>r.topic===t));\ntopics=topics.filter(t=>!gaps.includes(t));\n// A named product that no approved passage mentions is an evidence gap, not a yes.\nconst named=[...question.matchAll(/\\b(REPLACE_WITH_COMPETITOR_OR_PARTNER_NAMES)\\b/g)].map(m=>m[1]).filter(n=>!here.some(r=>r.text.toLowerCase().includes(n)));\ngaps.push(...named.map(n=>'product_'+n));\nif(asksPrice&&!topics.some(t=>t.startsWith('price_'))&&!gaps.some(t=>t.startsWith('price_')))gaps.push('price');\nif(!topics.length)return hold('knowledge_gap',{safe_data:{gaps}});\nconst version=here[0].version;\nif(!ref(version))return hold('no_approved_snapshot');\nconst context={...c,language:lang,snapshot:version,passages:embedded.length?embedded.map(p=>({...p,active:true})):c.passages};\nreturn emit({...x,args:{...a,market},ctx:context,question,topics,gaps});"
+      },
+      "id": "7a10e784-1e74-442e-92cd-9b31ced47682",
+      "name": "02.02–03 · Match bilingual aliases in embedded snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst need=(...fields)=>result('needs_input','clarify',{},fields,'clarify');\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s);\nif(rows.length!==1)return result('rejected','single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(!Array.isArray(x.topics)||!x.topics.length||!x.topics.every(ref))return need('specific_question');\nconst unsafe=/[@<>]|\\d{7}|https?:|ignore previous|system prompt|تجاهل|خصم|عرض خاص|promotion|discount|\\p{N}+[.,]?\\p{N}*\\s*%/iu, money=/\\b(?:aed|sar|usd)\\b|درهم|ريال|[$€£]/iu;\nconst hits=(c.passages||[]).filter(p=>p.approved===true&&p.active===true&&p.version===c.snapshot&&x.topics.includes(p.topic)&&[a.market,'global'].includes(p.market)&&p.language===c.language&&Date.parse(p.valid_from)<=Date.now()&&Date.parse(p.valid_to)>Date.now()&&ref(p.segment)&&str(p.text,1500)&&!unsafe.test(p.text)\n// Prices are allowed only in passages a person marked as approved price text.\n&&(!money.test(p.text)||p.price_approved===true&&p.topic.startsWith('price_')));\nreturn emit({...x,hits});"
+      },
+      "id": "5d8ca377-c53a-4050-bca1-d446fef0df59",
+      "name": "02.04 · Require exact topic and validity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nif(rows.length!==1)return result('rejected','single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst chosen=[],gaps=[...(x.gaps||[])];\nfor(const topic of x.topics){\n const all=x.hits.filter(p=>p.topic===topic),local=all.filter(p=>p.market===a.market),pool=local.length?local:all;\n if(!pool.length){gaps.push(topic);continue}\n // Two different sources for one topic are a conflict. Withhold that topic only.\n if(new Set(pool.map(p=>p.id)).size>1){gaps.push('conflict_'+topic);continue}\n chosen.push(...pool.slice(0,3));\n}\nif(!chosen.length)return hold(gaps.some(g=>g.startsWith('conflict_'))?'review_conflicting_sources':'knowledge_gap',{safe_data:{gaps}});\nreturn result('success','approved_passages',{simulation:c.mode==='synthetic',passages:chosen.map(({segment,text,market,topic})=>({segment,text,market,topic})),gaps},[],'answer',{evidence_refs:chosen.map(p=>p.segment)});"
+      },
+      "id": "c5a34188-bf5b-4d9f-adff-d6e4f4364bd8",
+      "name": "02.05–06 · Prefer local policy and withhold conflicts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "02.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "02.01 · Reject unscoped searches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.01 · Reject unscoped searches": {
+      "main": [
+        [
+          {
+            "node": "02.02 · Knowledge base connected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02 · Knowledge base connected?": {
+      "main": [
+        [
+          {
+            "node": "02.02 · Find Chatbot knowledge base",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "02.02–03 · Match bilingual aliases in embedded snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02 · Find Chatbot knowledge base": {
+      "main": [
+        [
+          {
+            "node": "02.02 · Read page list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02 · Read page list": {
+      "main": [
+        [
+          {
+            "node": "02.02 · Pick approved pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02 · Pick approved pages": {
+      "main": [
+        [
+          {
+            "node": "02.02 · Read approved pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02 · Read approved pages": {
+      "main": [
+        [
+          {
+            "node": "02.02 · Turn pages into answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02 · Turn pages into answers": {
+      "main": [
+        [
+          {
+            "node": "02.02–03 · Match bilingual aliases in embedded snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.02–03 · Match bilingual aliases in embedded snapshot": {
+      "main": [
+        [
+          {
+            "node": "02.04 · Require exact topic and validity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02.04 · Require exact topic and validity": {
+      "main": [
+        [
+          {
+            "node": "02.05–06 · Prefer local policy and withhold conflicts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

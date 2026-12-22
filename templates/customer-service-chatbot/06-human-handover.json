@@ -1,0 +1,198 @@
+{
+  "name": "Chatbot 06 · Human handover",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ctx",
+              "type": "object"
+            },
+            {
+              "name": "op",
+              "type": "string"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "8642d9f4-5766-4e12-a014-dd617e573589",
+      "name": "06.01 · Main conversation only",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "246859d6-21a3-43ed-b1ab-d4aaf3c64943",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"transfer\": \"reason source_ref agreement_ref\"},op)||!keys(a,({\"transfer\": \"reason source_ref agreement_ref\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+      },
+      "id": "4177793f-17fa-4b38-9b72-110358e9cdd7",
+      "name": "06.01 · Match triggering customer message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst d=c.dialog_state;\nif(!msg(a.source_ref)||!['explicit','mandatory','accepted'].includes(a.reason)||c.transfer_rule?.ref!==a.source_ref||c.transfer_rule.reason!==a.reason||a.reason==='accepted'&&(!msg(a.agreement_ref)||c.transfer_rule.agreement_ref!==a.agreement_ref))return reject('no_transfer_authority');\nif(!d?.active||d.session!==c.session||d.dialog!==c.dialog||d.sender!==c.sender||d.owner_revision!==c.owner_revision||d.owner!=='bot'||d.excluded)return reject('mute');\nreturn emit(x);"
+      },
+      "id": "98eb7c4d-8b06-4bc3-af7b-1d1613947b9e",
+      "name": "06.02 · Check current session and authority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst r=c.route;\n// Deal-owner automation is authoritative during reassignment. Do not transfer twice.\nif(r?.owner_sync==='pending'||r?.owner_sync==='transferred')return result('needs_input','owner_sync_in_progress',{},[],'silent',{suppress:true});\nif(r?.owner_sync!=='clear'||r?.approved!==true||!r.sync_checked||!ref(r.queue)||r.line!=='REPLACE_WITH_OPEN_LINE_ID'||!r.available)return hold('handover_unavailable',{suppress:true});\nconst brief={reason:a.reason,request:msg(a.source_ref).text.slice(0,320),completed:(c.completed||[]).filter(ref).slice(0,5),pending:(c.pending||[]).filter(ref).slice(0,8),next_step:'human_reply'};\nreturn emit({...x,brief,key:JSON.stringify(['transfer',c.session,c.owner_revision])});"
+      },
+      "id": "ee650e11-988f-425a-a4eb-f02d28050d18",
+      "name": "06.03–04 · Resolve queue and staff-only brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(!(c.mode==='synthetic'&&c.session==='demo-session'&&c.sender==='demo-customer'))return hold('transfer_unbound',{suppress:true});\nreturn result('needs_input','simulation_only',{simulation:true,would_transfer:true,brief:x.brief,transferred:false},[],'silent',{suppress:true});"
+      },
+      "id": "2cd9aba3-dcdc-4150-a636-415dfebf34fc",
+      "name": "06.05–06 · Preview transfer and suppress reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst r=c.receipt;\nif(r?.key===x.key&&r.session===c.session&&r.verified===true){\nif(r.muted===true&&((r.owner==='human'&&ref(r.operator))||(r.owner==='queued'&&r.queue===c.route.queue)))return result('success',r.owner==='human'?'transferred':'queued',{},[],'silent',{suppress:true});\nif(r.no_effect===true&&r.owner==='bot'&&r.released===true)return hold('transfer_failed',{suppress:false})}\nreturn result('uncertain','confirm_operator',{},[],'reconcile',{suppress:true});"
+      },
+      "id": "af404a0b-6ce2-4232-a2e8-2c0195fe08ac",
+      "name": "06.07–09 · Distinguish queued, human and uncertain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "06.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "06.01 · Match triggering customer message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06.01 · Match triggering customer message": {
+      "main": [
+        [
+          {
+            "node": "06.02 · Check current session and authority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06.02 · Check current session and authority": {
+      "main": [
+        [
+          {
+            "node": "06.03–04 · Resolve queue and staff-only brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06.03–04 · Resolve queue and staff-only brief": {
+      "main": [
+        [
+          {
+            "node": "06.05–06 · Preview transfer and suppress reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06.05–06 · Preview transfer and suppress reply": {
+      "main": [
+        [
+          {
+            "node": "06.07–09 · Distinguish queued, human and uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

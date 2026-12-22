@@ -1,0 +1,113 @@
+{
+  "name": "QA agent 06 · Error handler",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question_id",
+              "type": "string"
+            },
+            {
+              "name": "parent_execution_id",
+              "type": "string"
+            },
+            {
+              "name": "started_ms",
+              "type": "number"
+            },
+            {
+              "name": "answer_model",
+              "type": "string"
+            },
+            {
+              "name": "review_model",
+              "type": "string"
+            },
+            {
+              "name": "failure_stage",
+              "type": "string"
+            },
+            {
+              "name": "hint",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "303a7ac6-6663-434c-86cc-b8daa9673cd8",
+      "name": "Settings",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WITH_APP_API_BASE_URL/questions/agent/finish/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((s => ({\n        question_id:s.question_id, outcome:'error',\n        model_calls:[{name:'answer',model:s.answer_model,ok:s.failure_stage !== 'answer_agent',latency_ms:Date.now()-s.started_ms},\n        ...(s.failure_stage === 'reviewer' ? [{name:'review',model:s.review_model,ok:false,latency_ms:Date.now()-s.started_ms}] : [])],\n        diagnostics:{execution_id:s.parent_execution_id,workflow_revision:'qa-v5',duration_ms:Date.now()-s.started_ms,\n        failure_stage:s.failure_stage,error_hint:s.hint}\n    }))($json)) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "5fe8adf2-7446-414a-b7b8-31cc2d5c02b3",
+      "name": "Close the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        270,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Question workflow failed at ' + $('Settings').first().json.failure_stage }}"
+      },
+      "id": "e4794730-cbc0-4b82-9f46-1d9a59e1bc3c",
+      "name": "Report failure",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Close the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close the run": {
+      "main": [
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

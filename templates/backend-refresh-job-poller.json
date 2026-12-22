@@ -1,0 +1,342 @@
+{
+  "name": "Queue a backend refresh job and poll until it finishes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "2e883c7b-e2d6-4b2f-bff3-99d5d55c8e05",
+      "name": "Daily 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        -208
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9385bc3e-5eea-429b-b680-35f3afe44b00",
+      "name": "Run refresh manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'REPLACE_WITH_APP_API_BASE_URL/refresh/' + new Date().toISOString().slice(0, 14) + '00:00Z/' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "d9d52f74-c02f-4125-b2d3-d977efced755",
+      "name": "Queue the refresh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        304,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'REPLACE_WITH_APP_API_BASE_URL/refresh/' + new Date($('Queue the refresh').first().json.slot_at).toISOString().slice(0, 19) + 'Z/' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "e5ff1a80-bd22-4771-a296-08d99c3130cd",
+      "name": "Read refresh status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        560,
+        -32
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "596fe8d9-7f48-4b27-90b7-f0ccc006ac8c",
+              "leftValue": "={{ ['queued', 'running'].includes($('Read refresh status').item.json.status) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c2a40f82-6598-49df-ab36-a9e7724a82a1",
+      "name": "Refresh still pending",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "1ff53dc7-667a-491d-8dcb-6f31c0d7e7ed",
+      "name": "Wait before polling",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1248,
+        320
+      ],
+      "webhookId": "8b8c49b3-ea4d-4825-aeef-1bbc748ff404"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1291e508-cd0f-48e4-b834-0f3a989d3242",
+              "leftValue": "={{ $('Read refresh status').item.json.status === 'completed' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ebeb6985-8ec7-4ba3-9b65-8572607ab9ab",
+      "name": "Refresh completed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Refresh ' + $('Read refresh status').item.json.slot_id + ': ' + ($('Read refresh status').item.json.error_code || 'Unexpected refresh status') }}"
+      },
+      "id": "7cdc16f4-84f0-4e6d-8470-03682b4243ca",
+      "name": "Report refresh failure",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5d9e5d21-f451-4852-86a6-14139762e031",
+              "leftValue": "={{ (() => { const e = $('Read refresh status').item.json.error || {}; const raw = e.httpCode ?? e.statusCode ?? e.response?.statusCode; const code = Number(raw); return raw == null || code === 429 || (code >= 500 && code <= 599); })() }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fa3df3c5-dc8a-45c9-b3fd-d596653a2659",
+      "name": "Transient status failure",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "Refresh status request failed permanently"
+      },
+      "id": "c0476d82-d5d4-409a-bf84-c50f4b89f4bf",
+      "name": "Report status request failure",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        448
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 08:00": {
+      "main": [
+        [
+          {
+            "node": "Queue the refresh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run refresh manually": {
+      "main": [
+        [
+          {
+            "node": "Queue the refresh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue the refresh": {
+      "main": [
+        [
+          {
+            "node": "Read refresh status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read refresh status": {
+      "main": [
+        [
+          {
+            "node": "Refresh still pending",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transient status failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh still pending": {
+      "main": [
+        [
+          {
+            "node": "Wait before polling",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refresh completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before polling": {
+      "main": [
+        [
+          {
+            "node": "Read refresh status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh completed": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Report refresh failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transient status failure": {
+      "main": [
+        [
+          {
+            "node": "Wait before polling",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report status request failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

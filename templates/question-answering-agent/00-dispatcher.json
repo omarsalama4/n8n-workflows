@@ -1,0 +1,311 @@
+{
+  "name": "QA agent 00 · Dispatch questions",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_QUESTION_WEBHOOK_PATH",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "f2db4f4b-4db6-495e-91eb-929eb495e7c5",
+      "name": "When the app asks",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "037ac73a-b9d4-418c-89ec-6bc0f82b57de"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "837731b3-fa05-45d9-a8b5-b4955b2ddbb7",
+              "name": "question_id",
+              "value": "={{ $json.body.question_id }}",
+              "type": "string"
+            },
+            {
+              "id": "12176ee8-e168-4362-8771-98d414fbddca",
+              "name": "dispatch_source",
+              "value": "webhook",
+              "type": "string"
+            },
+            {
+              "id": "3ab93c63-f802-4c92-b8c7-fae595587e47",
+              "name": "parent_execution_id",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "8b3be038-2759-4b6e-bb5b-3c9f8fe44d0e",
+      "name": "Question from the app",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 12
+      },
+      "id": "391e100e-8d25-466a-91ed-2826686fbb43",
+      "name": "Wait for follow-up messages",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        464,
+        0
+      ],
+      "webhookId": "58bae14c-c86d-4a94-919d-b8a468a00985"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "2f488462-5a56-4e85-bdfa-8ecb7846ac91",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WITH_APP_API_BASE_URL/questions/agent/sweep/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "16fe3d3a-79ef-4fcc-89df-34283ac05b4e",
+      "name": "Find missed questions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20626032-af13-4afc-8244-7a60be81f9ae",
+              "leftValue": "={{ ($json.start || []).length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "116516fb-bee7-425f-bd06-8bd73641158a",
+      "name": "Any missed questions?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        464,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "start",
+        "options": {}
+      },
+      "id": "f95a1cfd-8b87-460d-811a-6d7d006338d7",
+      "name": "One item per question",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        704,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c4281f86-4b96-406b-8663-ad5a2f32929f",
+              "name": "question_id",
+              "value": "={{ $json.start }}",
+              "type": "string"
+            },
+            {
+              "id": "94b4062d-be59-49a5-922a-8446488c07d6",
+              "name": "dispatch_source",
+              "value": "sweep",
+              "type": "string"
+            },
+            {
+              "id": "6981d575-9da3-4771-b773-830dd40e39f5",
+              "name": "parent_execution_id",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "4e8c97b5-6595-4f4b-8fc7-8a88c9c1d80d",
+      "name": "Question from the sweep",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        944,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_WORKER_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "40d04993-c7e9-43c1-bf3b-d33b0b4da6b2",
+      "name": "Dispatch to worker",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        128
+      ]
+    }
+  ],
+  "connections": {
+    "When the app asks": {
+      "main": [
+        [
+          {
+            "node": "Question from the app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question from the app": {
+      "main": [
+        [
+          {
+            "node": "Wait for follow-up messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for follow-up messages": {
+      "main": [
+        [
+          {
+            "node": "Dispatch to worker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Find missed questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find missed questions": {
+      "main": [
+        [
+          {
+            "node": "Any missed questions?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any missed questions?": {
+      "main": [
+        [
+          {
+            "node": "One item per question",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "One item per question": {
+      "main": [
+        [
+          {
+            "node": "Question from the sweep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question from the sweep": {
+      "main": [
+        [
+          {
+            "node": "Dispatch to worker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

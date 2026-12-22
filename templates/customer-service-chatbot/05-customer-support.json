@@ -1,0 +1,198 @@
+{
+  "name": "Chatbot 05 · Customer support",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ctx",
+              "type": "object"
+            },
+            {
+              "name": "op",
+              "type": "string"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "f073edae-4dcd-481f-b622-a47ee0e919f6",
+      "name": "05.01 · Main conversation only",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7df5cf57-b1c8-4f10-9808-5a9beb1783e0",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"get_customer_request_status\": \"kind request_ref\", \"get_customer_appointments\": \"start end appointment_ref\", \"create_support_request\": \"category summary evidence_refs confirmation_ref\"},op)||!keys(a,({\"get_customer_request_status\": \"kind request_ref\", \"get_customer_appointments\": \"start end appointment_ref\", \"create_support_request\": \"category summary evidence_refs confirmation_ref\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+      },
+      "id": "dac7f922-bd98-4867-b32b-a6c245a1aef9",
+      "name": "05.01 · Allow only the three support tools",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst s=c.scope;\nif(s?.access!=='verified'||!ref(s.company)||!ref(s.contact)||!s.permissions?.includes(op))return reject('verification_required');\nconst create=op==='create_support_request',appointments=op==='get_customer_appointments',kind=create?a.category:appointments?'appointment':a.kind;\nif(!(create?['complaint','request']:appointments?['appointment']:['service','subscription','request','missing_documents','complaint','representative']).includes(kind))return reject('kind');\nif(['request_ref','appointment_ref','confirmation_ref'].some(k=>k in a&&!ref(a[k])))return reject('invalid_reference');\nif(appointments&&('start'in a||'end'in a)&&!(str(a.start)&&str(a.end)&&Date.parse(a.end)>Date.parse(a.start)&&Date.parse(a.end)-Date.parse(a.start)<=31*86400000))return need('date_window');\nconst routes=(c.support_routes||[]).filter(t=>t.kind===kind&&t.approved===true&&t.company===s.company&&ref(t.source));\nif(routes.length!==1||kind==='complaint'&&!['REPLACE_WITH_COMPLAINT_SOURCE_A','REPLACE_WITH_COMPLAINT_SOURCE_B'].includes(routes[0].source))return hold('source_unresolved');\nreturn emit({...x,create,appointments,kind,route:routes[0]});"
+      },
+      "id": "18eb3051-ed6c-4025-9e4b-640b9c600356",
+      "name": "05.02–03 · Verify company and permitted source",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(c.support_revision!==c.latest||(!x.appointments||x.route.source!=='booking_service_meetings')&&!Array.isArray(c.records))return hold('no_fresh_records');\nconst id=a.request_ref||a.appointment_ref;\n// Consume only a caller-authorized projection of the existing booking meetings record.\n// Deal ownership must have been checked in 01. A chat ID or a Teams URL is never evidence of access.\nlet sourceRows=c.records;\nif(x.appointments&&x.route.source==='booking_service_meetings'){\n const rows=c.meeting_rows;\n if(!Array.isArray(rows))return hold('no_fresh_records');\n const owned=rows.filter(r=>r?.kind==='deal'&&ref(r.dealId)&&c.scope.targets?.some(t=>t.active===true&&t.id===r.dealId&&t.company===c.scope.company&&t.contact===c.scope.contact)&&r.company===c.scope.company&&r.contact===c.scope.contact&&r.verified===true&&r.revision===c.latest);\n if(owned.some(r=>!ref(r.public_ref)||!['active','cancelled'].includes(r.status))||new Set(owned.map(r=>r.public_ref)).size!==owned.length)return hold('ambiguous_meeting_state');\n sourceRows=owned.map(r=>({kind:'appointment',source:x.route.source,verified:true,company:r.company,contact:r.contact,public_ref:r.public_ref,public_status:r.status==='active'?'scheduled':'cancelled',start:r.startIso,end:r.endIso,observed_at:r.observed_at}));\n}\nconst records=sourceRows.filter(r=>r.company===c.scope.company&&r.contact===c.scope.contact&&r.source===x.route.source&&r.kind===x.kind&&r.verified===true&&ref(r.public_ref)&&(!id||id===r.public_ref)&&(!a.start||Date.parse(r.start)>=Date.parse(a.start)&&Date.parse(r.start)<Date.parse(a.end)));\nif(x.create)return emit({...x,records});\nif(!records.length)return hold('no_verified_match');\nif(!x.appointments&&records.length!==1)return need('request_ref');\nif(records.some(r=>!x.route.allowed_statuses?.includes(r.public_status)||!Number.isFinite(Date.parse(r.observed_at))||x.appointments&&!(Date.parse(r.end)>Date.parse(r.start))))return hold('unknown_status');\nreturn result('success','scoped_records',{records:records.slice(0,5).map(r=>({ref:r.public_ref,status:r.public_status,observed_at:r.observed_at,...(x.appointments?{start:r.start,end:r.end}:{})}))},[],'answer',{evidence_refs:records.slice(0,5).map(r=>r.public_ref)});"
+      },
+      "id": "b3fd8bfc-0243-4787-bdcf-eeeba3a295dd",
+      "name": "05.04 · Scope records and redact private fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst g=c.case_intent;\nif(!str(a.summary,480)||!Array.isArray(a.evidence_refs)||!a.evidence_refs.length||!a.evidence_refs.every(r=>msg(r))||!g||g.revision!==c.latest||!ref(g.issue)||g.category!==a.category||!a.evidence_refs.includes(g.ref)||g.summary!==a.summary||!(g.explicit===true||msg(a.confirmation_ref)&&g.confirmed_ref===a.confirmation_ref))return need('filing_consent');\nif(c.do_not_call!==false&&x.route.requires_call)return reject('contact_restricted');\nconst matches=x.records.filter(r=>r.active&&r.issue===g.issue);\nif(matches.length>1||g.ambiguous)return need('identify_issue');\nif(matches.length)return result('success','existing_request',{case_ref:matches[0].public_ref},[],'answer',{evidence_refs:[matches[0].public_ref]});\nreturn emit({...x,key:JSON.stringify(['case',c.scope.company,c.scope.contact,g.issue]),payload:{summary:a.summary,category:a.category}});"
+      },
+      "id": "2fa14b82-7e75-4bfe-b63c-ad445f54e0ae",
+      "name": "05.05–06 · Validate complaint evidence and deduplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nif(!(c.mode==='synthetic'&&c.session==='demo-session'&&c.sender==='demo-customer'))return hold('case_registration_disabled');\nreturn result('needs_input','simulation_only',{simulation:true,would_register:x.payload,registered:false},[],'review');"
+      },
+      "id": "7061820a-c0fd-4a4a-97d1-fb4a7c4e4a55",
+      "name": "05.07–09 · Preview support filing without submission",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "05.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "05.01 · Allow only the three support tools",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05.01 · Allow only the three support tools": {
+      "main": [
+        [
+          {
+            "node": "05.02–03 · Verify company and permitted source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05.02–03 · Verify company and permitted source": {
+      "main": [
+        [
+          {
+            "node": "05.04 · Scope records and redact private fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05.04 · Scope records and redact private fields": {
+      "main": [
+        [
+          {
+            "node": "05.05–06 · Validate complaint evidence and deduplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05.05–06 · Validate complaint evidence and deduplicate": {
+      "main": [
+        [
+          {
+            "node": "05.07–09 · Preview support filing without submission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

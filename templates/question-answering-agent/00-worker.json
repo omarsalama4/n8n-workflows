@@ -1,0 +1,758 @@
+{
+  "name": "QA agent · Worker",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c72b40a3-6e87-4b9e-801c-9513b423ddf6",
+      "name": "When called by dispatcher",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "579abf88-b09d-4fcf-a271-173cc3f994e0",
+              "name": "answer_model",
+              "value": "REPLACE_WITH_ANSWER_MODEL",
+              "type": "string"
+            },
+            {
+              "id": "27b3c981-df5d-4f8f-990f-d2547a691288",
+              "name": "review_model",
+              "value": "REPLACE_WITH_REVIEW_MODEL",
+              "type": "string"
+            },
+            {
+              "id": "3e7c8997-445f-42ab-af82-4bcb075c6dfc",
+              "name": "started_ms",
+              "value": "={{ Number($json.started_ms || Date.now()) }}",
+              "type": "number"
+            },
+            {
+              "id": "1199d172-f4ab-4cd8-a133-ed8c0febb9cb",
+              "name": "answer_backup_model",
+              "value": "REPLACE_WITH_BACKUP_ANSWER_MODEL",
+              "type": "string"
+            },
+            {
+              "id": "b1f6ef45-5ae4-4a50-b79f-e282bac39074",
+              "name": "parent_execution_id",
+              "value": "={{ String($execution.id) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "07f59af1-7859-411c-84c9-482ba9eaf8ed",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        250,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_01_CLAIM_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question_id": "={{ $('Settings').first().json.question_id }}",
+            "parent_execution_id": "={{ $('Settings').first().json.parent_execution_id }}",
+            "started_ms": "={{ $('Settings').first().json.started_ms }}"
+          },
+          "schema": [
+            {
+              "id": "question_id",
+              "displayName": "question_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "parent_execution_id",
+              "displayName": "parent_execution_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_ms",
+              "displayName": "started_ms",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9d5820a6-bc89-4391-b96d-9da1b3227067",
+      "name": "01 Claim and group",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dfee45ff-aac1-418f-b07b-284e74170896",
+              "leftValue": "={{ $json.claimed === true && $json.question_id === $('Settings').first().json.question_id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "49671a6f-b51e-4384-8c13-aa8b25846b8a",
+      "name": "Claim accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        750,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "540f7b3d-cf01-4bbb-96b7-2013af73539e",
+              "name": "status",
+              "value": "skipped",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "12f8c747-0054-427e-af74-3cef26432479",
+      "name": "Skip unclaimed question",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        820,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_02_AGENT_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question_id": "={{ $('Settings').first().json.question_id }}",
+            "parent_execution_id": "={{ $('Settings').first().json.parent_execution_id }}",
+            "started_ms": "={{ $('Settings').first().json.started_ms }}",
+            "claimed": "={{ $json.claimed }}",
+            "question": "={{ $json.question }}"
+          },
+          "schema": [
+            {
+              "id": "question_id",
+              "displayName": "question_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "parent_execution_id",
+              "displayName": "parent_execution_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_ms",
+              "displayName": "started_ms",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "claimed",
+              "displayName": "claimed",
+              "type": "boolean",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "question",
+              "displayName": "question",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b57ac5f4-8e7d-465b-b4e2-bb3b68df5afc",
+      "name": "02 Main Agent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1000,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_04_REVIEW_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question_id": "={{ $('Settings').first().json.question_id }}",
+            "parent_execution_id": "={{ $('Settings').first().json.parent_execution_id }}",
+            "started_ms": "={{ $('Settings').first().json.started_ms }}",
+            "review_model": "={{ $('Settings').first().json.review_model }}"
+          },
+          "schema": [
+            {
+              "id": "question_id",
+              "displayName": "question_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "parent_execution_id",
+              "displayName": "parent_execution_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_ms",
+              "displayName": "started_ms",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_model",
+              "displayName": "review_model",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9e5129a7-6c99-4b87-9eea-bcc45b3fb62b",
+      "name": "04 Evidence review",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1250,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "13f557be-f6ba-487f-86b2-22001221b38f",
+              "leftValue": "={{ $json.status === 'ready' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0f6d2a10-45ab-41bf-b5f9-45e79d609536",
+      "name": "Ready to close?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_05_FINALIZE_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question_id": "={{ $('Settings').first().json.question_id }}",
+            "parent_execution_id": "={{ $('Settings').first().json.parent_execution_id }}",
+            "started_ms": "={{ $('Settings').first().json.started_ms }}",
+            "answer_model": "={{ ($('02 Main Agent').first().json.meter?.backup ? $('Settings').first().json.answer_backup_model : $('Settings').first().json.answer_model) }}",
+            "tokens_in": "={{ Number($('02 Main Agent').first().json.meter?.tokens_in || 0) }}",
+            "tokens_out": "={{ Number($('02 Main Agent').first().json.meter?.tokens_out || 0) }}"
+          },
+          "schema": [
+            {
+              "id": "question_id",
+              "displayName": "question_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "parent_execution_id",
+              "displayName": "parent_execution_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_ms",
+              "displayName": "started_ms",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "answer_model",
+              "displayName": "answer_model",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_in",
+              "displayName": "tokens_in",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_out",
+              "displayName": "tokens_out",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "523e7371-52a5-4e19-93f3-ca776caeb8e2",
+      "name": "05 Finalize",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1750,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a4039461-491a-4c01-97ce-234a11a303a2",
+              "name": "failure_stage",
+              "value": "answer_agent",
+              "type": "string"
+            },
+            {
+              "id": "42234125-f2ea-4788-a26e-49366012dc22",
+              "name": "hint",
+              "value": "={{ String($json.error?.message || $json.error || 'Agent failed') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "4e15a845-56ca-4568-b2b1-02684addeaff",
+      "name": "Agent failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "47f4c71d-7400-469b-bdb8-8a63203b471a",
+              "name": "failure_stage",
+              "value": "={{ $json.failure_stage || 'reviewer' }}",
+              "type": "string"
+            },
+            {
+              "id": "71aea35c-65e1-45d2-8915-7a4c61b19b46",
+              "name": "hint",
+              "value": "={{ String($json.hint || $json.error?.message || $json.error || 'Review failed') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "bf40e0c8-62df-4a61-9b64-9e43626c21f1",
+      "name": "Review failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_QA_06_ERROR_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question_id": "={{ $('Settings').first().json.question_id }}",
+            "parent_execution_id": "={{ $('Settings').first().json.parent_execution_id }}",
+            "started_ms": "={{ $('Settings').first().json.started_ms }}",
+            "answer_model": "={{ $('Settings').first().json.answer_model }}",
+            "review_model": "={{ $('Settings').first().json.review_model }}",
+            "failure_stage": "={{ $json.failure_stage }}",
+            "hint": "={{ $json.hint }}"
+          },
+          "schema": [
+            {
+              "id": "question_id",
+              "displayName": "question_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "parent_execution_id",
+              "displayName": "parent_execution_id",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_ms",
+              "displayName": "started_ms",
+              "type": "number",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "answer_model",
+              "displayName": "answer_model",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_model",
+              "displayName": "review_model",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "failure_stage",
+              "displayName": "failure_stage",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hint",
+              "displayName": "hint",
+              "type": "string",
+              "required": true,
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "45449d0f-fabd-4173-ac1e-d8b8f409c0b8",
+      "name": "06 Error handler",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1750,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "When called by dispatcher": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "01 Claim and group",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 Claim and group": {
+      "main": [
+        [
+          {
+            "node": "Claim accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim accepted?": {
+      "main": [
+        [
+          {
+            "node": "02 Main Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip unclaimed question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 Main Agent": {
+      "main": [
+        [
+          {
+            "node": "04 Evidence review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 Evidence review": {
+      "main": [
+        [
+          {
+            "node": "Ready to close?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Review failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready to close?": {
+      "main": [
+        [
+          {
+            "node": "05 Finalize",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Review failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent failure": {
+      "main": [
+        [
+          {
+            "node": "06 Error handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review failure": {
+      "main": [
+        [
+          {
+            "node": "06 Error handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
