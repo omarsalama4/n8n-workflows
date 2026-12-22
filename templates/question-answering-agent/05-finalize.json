@@ -1,0 +1,85 @@
+{
+  "name": "QA agent 05 · Finalize",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question_id",
+              "type": "string"
+            },
+            {
+              "name": "parent_execution_id",
+              "type": "string"
+            },
+            {
+              "name": "started_ms",
+              "type": "number"
+            },
+            {
+              "name": "answer_model",
+              "type": "string"
+            },
+            {
+              "name": "tokens_in",
+              "type": "number"
+            },
+            {
+              "name": "tokens_out",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "9cfa4c3e-d594-40c7-aa35-66a1eaeb6b29",
+      "name": "Settings",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WITH_APP_API_BASE_URL/questions/agent/finish/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((s => ({\n        question_id:s.question_id, outcome:'done',\n        model_calls:[{name:'answer',model:s.answer_model,ok:s.failure_stage !== 'answer_agent',latency_ms:Date.now()-s.started_ms,\n          tokens_in:Number(s.tokens_in || 0),tokens_out:Number(s.tokens_out || 0)},\n        ...(s.failure_stage === 'reviewer' ? [{name:'review',model:s.review_model,ok:false,latency_ms:Date.now()-s.started_ms}] : [])],\n        diagnostics:{execution_id:s.parent_execution_id,workflow_revision:'qa-v5',duration_ms:Date.now()-s.started_ms,\n        failure_stage:s.failure_stage,error_hint:s.hint}\n    }))($json)) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "7c605d25-45b4-4753-ab43-41b6869bf9db",
+      "name": "Close the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        270,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Close the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

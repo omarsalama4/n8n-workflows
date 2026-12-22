@@ -1,0 +1,65 @@
+{
+  "name": "QA agent · Fast answer (verified listing facts)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question_id",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "c67d2626-a4b8-41f3-bd9e-949eece86eae",
+      "name": "From tool router",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WITH_APP_API_BASE_URL/questions/agent/mcp/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_listing_facts',arguments:{question_id:$json.question_id} } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "56cdd807-44f8-466c-bd0b-77dc1a2b6252",
+      "name": "Verified listing facts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "From tool router": {
+      "main": [
+        [
+          {
+            "node": "Verified listing facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

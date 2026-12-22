@@ -1,0 +1,257 @@
+{
+  "name": "QA agent 01 · Claim and group",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question_id",
+              "type": "string"
+            },
+            {
+              "name": "parent_execution_id",
+              "type": "string"
+            },
+            {
+              "name": "started_ms",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "59aa53f7-3635-4f54-a4d3-6ccc19f99f32",
+      "name": "Settings",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WITH_APP_API_BASE_URL/questions/agent/claim/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"question_id\": {{ JSON.stringify($('Settings').first().json.question_id) }} }",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "7a6b1833-fb5a-4261-9c47-3954a992ce5e",
+      "name": "Claim the question",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "432b2ada-f82f-479c-a0f6-cc750b188d61",
+              "leftValue": "={{ $json.claimed === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4b73a4c6-9651-4e85-8e3b-86872250f426",
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        550,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e4062300-61a2-4b8c-8e4c-52863908a7a9",
+      "name": "Return claim",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        820,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "68c17139-f5c9-4645-808e-e192c88bf6d8",
+              "leftValue": "={{ Boolean($json.waiting_for_group) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "0517f711-3b30-4255-a152-b237f07d0d72",
+              "leftValue": "={{ $runIndex }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "84527083-4862-4296-ad61-fbece0b80cd4",
+      "name": "Waiting for group?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        550,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.min(Math.max(Number($json.wait_seconds || 5), 1), 30) }}",
+        "unit": "seconds"
+      },
+      "id": "f46c1dbe-e6fb-4940-acc7-f9e96f146a7d",
+      "name": "Wait for quiet window",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        280,
+        300
+      ],
+      "webhookId": "8232dde9-fa93-4af6-ad9d-a20b4ebb1080"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6ee5def8-bf32-41c1-960e-e8f9f1e7c34d",
+              "name": "status",
+              "value": "skipped",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "f41ab0eb-f6f0-4ce5-bb20-7b498cbd4b1a",
+      "name": "No work",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        820,
+        350
+      ]
+    }
+  ],
+  "connections": {
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Claim the question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim the question": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Return claim",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Waiting for group?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Waiting for group?": {
+      "main": [
+        [
+          {
+            "node": "Wait for quiet window",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for quiet window": {
+      "main": [
+        [
+          {
+            "node": "Claim the question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

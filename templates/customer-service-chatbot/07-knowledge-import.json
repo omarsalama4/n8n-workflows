@@ -1,0 +1,156 @@
+{
+  "name": "Chatbot 07 · Knowledge import",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f7333949-0017-46c4-b7ee-39cb641e8218",
+      "name": "07.01 · Review frozen manifest",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7a9a8ab8-8ba5-4289-bc82-02b69f547f07",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nconst fixture=[\n['service_a','service_a','en','Service A is one of the consultation topics.','service a|consultation'],\n['service_a','service_a','ar','تقدر تناقش الخدمة أ في مكالمة مع الفريق.','الخدمة أ|استشارة'],\n['service_b','service_b','en','Service B is a topic you can discuss with the team.','service b'],\n['service_b','service_b','ar','تقدر تناقش الخدمة ب مع الفريق.','الخدمة ب']\n].map(([service,topic,language,text,terms],i)=>({id:'demo'+i,catalog:1,market:'UAE',version:'fixture-v1',service,topic,language,text,aliases:terms.split('|'),approved:true,valid_from:'2025-01-01',valid_to:'2099-01-01',synthetic:true}));\n// Supply a reviewed manifest as input. Fixture switch is manual and never publishes.\nconst manifest=typeof $execution!==\"undefined\"&&$execution.mode===\"manual\"&&Object.keys(x).length===0?{version:'fixture-v1',sources:fixture}:x;\nconst {version,sources}=manifest;\nif(!ref(version)||!Array.isArray(sources)||!sources.length||sources.length>500)return need('approved_manifest','version');\nreturn emit({version,sources});"
+      },
+      "id": "12541c4f-4387-43f4-947d-f946489f4305",
+      "name": "07.02 · Approved catalog only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst CATALOG=1; // REPLACE with the ID of the approved catalog\nconst valid=x.sources.filter(s=>keys(s,'catalog id approved market language topic service version valid_from valid_to text aliases synthetic')&&(!s.aliases||Array.isArray(s.aliases)&&s.aliases.length<=20&&s.aliases.every(v=>str(v,80)&&!/[@<>]|https?:/i.test(v)))&&s.catalog===CATALOG&&s.approved===true&&s.version===x.version&&[s.id,s.market,s.topic,s.service].every(ref)&&['ar','en'].includes(s.language)&&Date.parse(s.valid_from)<=Date.now()&&Date.parse(s.valid_to)>Date.now()&&str(s.text,12000)&&!/[@$€£]|\\d{7}|https?:|ignore previous|system prompt|تجاهل|خصم|سعر|درهم|ريال|مجانا|عرض خاص|promotion|pricing|price|discount|free trial|\\b(?:aed|sar|usd)\\b|[<>]|\\p{N}+[.,]?\\p{N}*\\s*%/iu.test(s.text)&&!/[0-9٠-٩]/.test(s.text));\nreturn emit({version:x.version,total:x.sources.length,valid});"
+      },
+      "id": "bb161b27-711a-4f9c-8afa-5b081fa45eb3",
+      "name": "07.03 · Quarantine private or commercial rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst segments=[],oversize=[];\nfor(const {text,...meta} of x.valid){\nlet i=0,buf='';\nconst push=()=>{if(buf)segments.push({...meta,segment:[x.version,meta.id,meta.language,i++].join('.'),text:buf});buf=''};\nfor(const p of text.normalize('NFC').trim().split(/\\n\\s*\\n/)){\nif(p.length>1500){oversize.push(meta.id);break}\nif(buf.length+p.length>1500)push();\nbuf=(buf+'\\n'+p).trim()}\npush()}\nreturn emit({version:x.version,total:x.total,accepted:x.valid.length,segments,oversize});"
+      },
+      "id": "5630b7c2-60a6-47ec-b30e-5fc39b029b9b",
+      "name": "07.04 · Segment complete policy paragraphs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst s=x.segments,duplicate=new Set(s.map(p=>p.segment)).size!==s.length;\nconst gaps=s.filter(p=>!s.some(q=>q.language!==p.language&&q.market===p.market&&q.topic===p.topic&&q.service===p.service)).map(p=>p.segment);\nconst clean=!duplicate&&!gaps.length&&!x.oversize.length&&x.accepted===x.total;\nreturn result(clean?'needs_input':'rejected',clean?'review_only':'quarantine',{version:x.version,accepted:x.accepted,excluded:x.total-x.accepted,duplicate,gaps,oversize:x.oversize.length,count:s.length,activated:false,synthetic:s.some(p=>p.synthetic===true),candidate:clean?s:[]},[],'review');"
+      },
+      "id": "a8e83bf6-ca78-49a8-804a-4bd817e7df5b",
+      "name": "07.05–07 · Review bilingual snapshot for manual copy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "07.01 · Review frozen manifest": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "07.02 · Approved catalog only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07.02 · Approved catalog only": {
+      "main": [
+        [
+          {
+            "node": "07.03 · Quarantine private or commercial rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07.03 · Quarantine private or commercial rows": {
+      "main": [
+        [
+          {
+            "node": "07.04 · Segment complete policy paragraphs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07.04 · Segment complete policy paragraphs": {
+      "main": [
+        [
+          {
+            "node": "07.05–07 · Review bilingual snapshot for manual copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

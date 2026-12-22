@@ -1,0 +1,126 @@
+{
+  "name": "Chatbot 04 · Consultation booking",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ctx",
+              "type": "object"
+            },
+            {
+              "name": "op",
+              "type": "string"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "a1dba69b-12be-4d0d-829e-14452379a367",
+      "name": "04.01 · Main conversation only",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "dda12843-f411-4b04-819f-612c4abcc1c1",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"get_booking_form\": \"\", \"check_consultation_availability\": \"market service start end timezone\", \"book_consultation\": \"slot_ref agreement_message_ref\"},op)||!keys(a,({\"get_booking_form\": \"\", \"check_consultation_availability\": \"market service start end timezone\", \"book_consultation\": \"slot_ref agreement_message_ref\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+      },
+      "id": "c277d2b0-239e-49f7-8dd1-5e3a39854331",
+      "name": "04.01 · Validate consultation tool",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\n// Public Bitrix24 CRM booking forms, one per market and language. REPLACE the form IDs and slugs with your own.\n// Only the trusted caller chooses market and language. No query parameters, customer data or booking action.\nif(op==='get_booking_form'){\n if(Object.keys(a).length)return reject('no_form_overrides');\n if(!['KSA','UAE'].includes(c.market))return need('market');\n if(!['ar','en'].includes(c.language))return need('language');\n const forms={\n  KSA:{ar:[0,'xxxxa'],en:[0,'xxxxb']},\n  UAE:{ar:[0,'xxxxc'],en:[0,'xxxxd']}\n };\n const [form_id,slug]=forms[c.market][c.language];\n const url='https://REPLACE_WITH_BITRIX24_SITE_DOMAIN/crm_form_'+slug+'/';\n return result('success','public_booking_form',{form_id,url,market:c.market,language:c.language,reserved:false},[],'share_form');\n}\n// Consume a scoped response from the booking service. Never compute capacity or issue a reservation.\nconst book=op==='book_consultation',p=c.booking_view;\nif(book&&(!ref(a.slot_ref)||!msg(a.agreement_message_ref)))return need('slot_ref','agreement_message_ref');\nif(book&&!p)return need('new_selection');\nif(!book){\n if(!ref(a.service)||!ref(a.market))return need('service','market');\n if(!str(a.timezone)||a.timezone!==c.timezone)return need('timezone');\n if(!str(a.start)||!str(a.end)||!(Date.parse(a.start)<Date.parse(a.end)))return need('date_window');\n}\nif(!p||p.source!=='booking_service'||p.verified!==true||p.session!==c.session||p.sender!==c.sender||p.company!==c.scope?.company||p.revision!==c.latest||p.timezone!==c.timezone||p.market!==c.market||!(Date.parse(p.expires)>Date.now())||!ref(p.service)||!ref(p.market))return hold('booking_source_unavailable');\nif(!book&&(a.service!==p.service||a.market!==p.market||a.start!==p.window_start||a.end!==p.window_end))return need('refresh_availability');\nif(!Array.isArray(p.options)||!p.options.length)return hold('no_provider_offers');\nif(p.options.some(s=>!ref(s?.slot_ref)||s.available!==true||!(Date.parse(s.end)>Date.parse(s.start))||!(Date.parse(s.start)>=Date.parse(p.window_start)&&Date.parse(s.end)<=Date.parse(p.window_end)))||new Set(p.options.map(s=>s.slot_ref)).size!==p.options.length)return hold('invalid_provider_response');\nconst slots=p.options.map(({slot_ref,start,end})=>({slot_ref,start,end,timezone:p.timezone,expires:p.expires}));\nif(!book)return result('success','provider_offers',{slots:slots.slice(0,3),simulation:c.mode==='synthetic'},[],'select');\nconst slot=slots.slice(0,3).find(s=>s.slot_ref===a.slot_ref),g=c.agreement;\nif(!slot||!g||g.explicit!==true||g.slot_ref!==slot.slot_ref||g.ref!==a.agreement_message_ref||g.revision!==c.latest||g.offer_ref!==p.offer_ref||!ref(p.offer_ref))return need('reconfirm_slot');\nif(c.do_not_call!==false||c.contact_complete!==true)return hold('contact_check');\nif(!(c.mode==='synthetic'&&c.session==='demo-session'&&c.sender==='demo-customer'))return hold('verified_booking_route_required');\nreturn result('needs_input','simulation_only',{simulation:true,reserved:false,selection:{service:p.service,market:p.market,...slot}},[],'review');"
+      },
+      "id": "a6133ba4-7fb3-4b67-81cd-4fc0f0cdd446",
+      "name": "04.02 · Check provider offers and customer consent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "04.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "04.01 · Validate consultation tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04.01 · Validate consultation tool": {
+      "main": [
+        [
+          {
+            "node": "04.02 · Check provider offers and customer consent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

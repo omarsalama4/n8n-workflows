@@ -1,0 +1,1301 @@
+{
+  "name": "CRM meetings and bookings with Microsoft Teams",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_SPA_WEBHOOK_PATH",
+        "options": {}
+      },
+      "id": "c1725bea-f4ba-4d86-a6e5-9f40117f59a7",
+      "name": "Receive SPA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        160
+      ],
+      "webhookId": "fe384504-d05d-45c6-84b4-2e0b7576f67b"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/REPLACE_WITH_USER_ID/REPLACE_WITH_WEBHOOK_KEY/crm.item.update.json",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { entityTypeId: $('Read Deal for Time Zone').first().json.result.ENTITY_TYPE_ID, id: Number($json.dealId), fields: { [$('Read Deal for Time Zone').first().json.result.LINK_FIELD]: $json.teamsLink } } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "d4a81c40-829c-4897-9937-6bb5bdd78964",
+      "name": "Bitrix webhook (settings)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1248,
+        992
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.req.method }}",
+        "url": "={{ $json.req.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.timezone=\"UTC\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req.method === 'GET' ? {} : ($json.req.body || {})) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "5ef8185c-cb7f-431c-aa48-009fbbdd4aa4",
+      "name": "Microsoft (IT mailbox)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2016,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_DEAL_WEBHOOK_PATH",
+        "options": {}
+      },
+      "id": "baab9c50-01ec-4503-a5b9-40d1cb9a31d9",
+      "name": "Receive Deal Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "6db6726e-1b6e-40b2-b18c-95e5313ef4ae"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_CALENDAR_WEBHOOK_PATH",
+        "options": {
+          "noResponseBody": true
+        }
+      },
+      "id": "34b9bd4b-839f-46f5-81b9-e0f630b22885",
+      "name": "Receive Calendar Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        304
+      ],
+      "webhookId": "af3e0cdd-4723-4718-8280-9ee058646f0d"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_WEBSITE_FORM_WEBHOOK_PATH",
+        "options": {}
+      },
+      "id": "c454ec48-1a68-4911-b12c-7eb26cda7f0e",
+      "name": "Receive Website Form Deal",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        464
+      ],
+      "webhookId": "15ffe1b1-4a64-46a3-9e44-9a7094990354"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.req.method }}",
+        "url": "={{ $json.req.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.timezone=\"UTC\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req.method === 'GET' ? {} : ($json.req.body || {})) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "993998c5-5aac-40d7-ae77-173c2f2732d4",
+      "name": "Microsoft (organizer calendars)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2608,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================================\n// NEXT STEP. The decisions for every Company meeting and booking flow.\n// This step never calls Bitrix or Microsoft itself: it says which request is needed next, the\n// \"Route\" step sends it through its own HTTP node (Bitrix / Microsoft / Wait), and the answer\n// comes back here. Every request is therefore visible as a run of that HTTP node.\n//   Deal / SPA robot      : make or update the Teams meeting, save the link, add it to Bitrix.\n//   Calendar entry added  : Open Slots booked from a deal -> deal to Demo; personal link -> Teams meeting.\n//   Calendar entry changed or deleted : a booking that has a Teams meeting is cancelled or moved -> the\n//                           Teams meeting is cancelled or moved too (bookings are kept in the\n//                           \"Company booking meetings\" data table, because a deleted entry cannot be read).\n//   Booking created       : Booking module booking linked to a deal -> deal to Demo.\n//   Website form robot    : copy the website's preferred time to the deal.\n//   Every hour            : block same-day slots in the Booking module.\n// Test mode: webhook query dryRun=1 (or running the hourly block by hand). Reads are real,\n// writes are only listed in the result.\n// ============================================================================================\n\n// ---- Settings (replace every REPLACE_WITH_* value) --------------------------------------\nconst USE_ORGANIZER_CALENDARS = true; // false = every meeting from the shared IT mailbox\n// Mailboxes your Microsoft 365 admin approved for this app (an Exchange application access policy).\nconst ORGANIZERS = ['organizer-1@example.com', 'organizer-2@example.com'];\nconst WEBSITE_ORGANIZER = 'organizer-1@example.com';   // organizer for website-form bookings\n// Rule: the website organizer runs CRM-form bookings. Otherwise the organizer is the slot link owner, or the\n// person who moved the record to the meeting stage (else its responsible person). The fallback organizer is\n// used when that person has no company mailbox or is not in the approved organizers group.\nconst FALLBACK_ORGANIZER = 'organizer-1@example.com';\nconst COMPANY_MAIL_DOMAIN = /@example\\.com$/;\nconst INTEGRATION_USERS = [0];                         // Bitrix24 user ID of the webhook user: never the organizer\nconst DEMO_STAGES = ['REPLACE_WITH_DEMO_STAGE_ID', 'REPLACE_WITH_PIPELINE_B_DEMO_STAGE_ID'];\nconst DEMO_STAGE = 'REPLACE_WITH_DEMO_STAGE_ID';       // where a booked slot moves the deal\n// Bitrix users whose Outlook syncs into Bitrix. Listing them gives them a to-do instead of a Bitrix entry and\n// reuses the synced Outlook copy of a personal booking. Leave empty to have n8n make both for everyone.\nconst OUTLOOK_SYNCED_USERS = [];\n// Onboarding sessions (a smart process, SPA): the onboarding organizer runs them, the date and time are read in\n// CLIENT_ZONE, and the subject is 'Company | <Client> - Onboarding'.\nconst ONBOARDING_SPA = 0;                              // REPLACE: entity type ID of the onboarding SPA\nconst OTHER_SPA = 0;                                   // REPLACE: a second SPA that also books meetings\nconst ONBOARDING_ORGANIZER = 'organizer-2@example.com';\nconst CLIENT_ZONE = \"Asia/Dubai\";                      // REPLACE: the market's time zone\nconst PORTAL_ZONE = \"Africa/Cairo\";                    // REPLACE: the Bitrix24 portal's time zone\nconst ONBOARDING_ZONE = CLIENT_ZONE;\n// Users whose personal slot links become ONE Teams meeting: the booking copy that Bitrix syncs into their Outlook\n// gets the Teams link instead of a second event.\nconst SLOT_COPY_USERS = [];\n// Personal booking FORMS (Booking module resource ID -> person). A booking updates the client's open item in that\n// pipeline of the onboarding SPA and sends the Teams invite from the person to the client's email.\nconst PERSONAL_FORMS = {\n  0: { userId: 0, email: 'organizer-2@example.com', name: 'Onboarding', category: 0, pipeline: 'Onboarding', subject: 'Onboarding' },\n};\nconst IT_CALENDAR_ID = 'REPLACE_WITH_IT_MAILBOX_CALENDAR_ID';\nconst GRAPH = 'https://graph.microsoft.com/v1.0';\nconst PORTAL = 'REPLACE_WITH_BITRIX24_PORTAL_DOMAIN';\nconst TIME_OPTION_BASE_ID = 0;                         // REPLACE: list ID of the 9:00 AM Appointment Time option\n\n// ---- How requests work ---------------------------------------------------------------------\n// Each run replays the flow from the start with the answers already received (kept in \"state\"),\n// until it reaches a request without an answer: that request is handed to Route. The clock is\n// frozen at the first run so every replay takes the same decisions.\nconst LOOP_IF = 'More to do?';\nconst INPUT = $input.first().json;\nconst P = $runIndex === 0\n  ? { now: Date.now(), replies: [], pending: null, retries: 0 }\n  : JSON.parse(JSON.stringify($(LOOP_IF).all(0, $runIndex - 1)[0].json.state));\nconst NOW_MS = P.now;\nconst NOW = () => DateTime.fromMillis(NOW_MS);\nconst LOG = [];\nconst log = (...a) => LOG.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' '));\nclass Need { constructor(req) { this.req = req; } }\nlet callNo = 0;\nconst parseBody = b => {\n  if (typeof b === 'string') { try { return JSON.parse(b); } catch (e) { return { error: 'BAD_RESPONSE', error_description: b.slice(0, 300) }; } }\n  return b || {};\n};\nconst throttled = r => [429, 503].includes(Number(r && r.statusCode)) ||\n  /QUERY_LIMIT_EXCEEDED|OPERATION_TIME_LIMIT|RATELIMIT/i.test(JSON.stringify((r && r.body) || '').slice(0, 600));\nasync function call(req, pick) {\n  const i = callNo++;\n  if (i < P.replies.length) return P.replies[i];\n  if (P.pending && P.pending.i === i && P.pending.kind === 'req') {\n    if (req.to === 'bitrix' && throttled(INPUT) && P.retries < 5) {\n      P.retries++; P.pending = { i, kind: 'wait' };\n      throw new Need({ to: 'wait', seconds: 2 * P.retries, note: 'Bitrix asked to slow down; then retry ' + req.method });\n    }\n    P.retries = 0; P.pending = null;\n    let val;\n    if (req.to === 'wait') val = true;\n    else if (req.to === 'bitrix') {\n      val = parseBody(INPUT.body);\n      if (Number(INPUT.statusCode) >= 400 && !val.error) val = { error: 'HTTP_' + INPUT.statusCode, error_description: JSON.stringify(val).slice(0, 300) };\n    } else if (req.to === 'find' || req.to === 'save') val = INPUT && INPUT.mainId ? INPUT : {};\n    else val = { statusCode: Number(INPUT.statusCode), body: parseBody(INPUT.body) };\n    if (pick) val = pick(val);\n    P.replies.push(val === undefined ? null : val);\n    return P.replies[i];\n  }\n  P.pending = { i, kind: 'req' };\n  throw new Need(req);\n}\n// Bitrix read. pick() keeps only what is needed from the answer (keeps the state small).\nconst bx = (method, params, pick) => call({ to: 'bitrix', method, params: params || {} },\n  pick ? (r => (r && r.error ? { error: r.error, error_description: r.error_description } : pick(r))) : undefined);\nconst graph = (mailbox, method, url, body, pick) => call({ to: mailbox === 'it' ? 'it' : 'app', method, url, body: body || null }, pick);\nconst pause = (seconds, note) => call({ to: 'wait', seconds, note });\n// Bookings table: which Teams meeting belongs to which booking (row per booking, found by either calendar copy).\nconst ROW_KEYS = ['mainId', 'ownerCopyId', 'kind', 'dealId', 'ownerId', 'chatId', 'mailbox', 'graphEventId', 'teamsLink', 'startIso', 'endIso', 'status'];\nconst findBooking = id => call({ to: 'find', id: String(id) }, r => pickKeys(r, ROW_KEYS));\nasync function saveBooking(row, what) {\n  const clean = Object.fromEntries(ROW_KEYS.map(k => [k, row[k] === undefined || row[k] === null ? '' : String(row[k])]));\n  if (DRY) { log('TEST MODE, not saved: ' + what + ' ' + JSON.stringify(clean)); return; }\n  await call({ to: 'save', row: clean });\n  log('Done: ' + what);\n}\nconst pickKeys = (o, keys) => Object.fromEntries(keys.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));\nlet DRY = false;\nasync function bxWrite(method, params, what) {\n  if (DRY) { log('TEST MODE, not written: ' + what + ' | ' + method + ' ' + JSON.stringify(params)); return { result: 'DRY-RUN' }; }\n  const r = await bx(method, params, x => ({ result: typeof x.result === 'object' && x.result !== null ? JSON.stringify(x.result).slice(0, 300) : x.result }));\n  log(r && r.error ? 'FAILED: ' + what + ' ' + (r.error_description || r.error) : 'Done: ' + what);\n  return r;\n}\nasync function graphWrite(mailbox, method, url, body) {\n  if (DRY) {\n    log('TEST MODE, not sent to Microsoft: ' + method + ' ' + url + ' ' + JSON.stringify(body || ''));\n    const create = method === 'POST' && /\\/events$/.test(url);\n    return { statusCode: create ? 201 : 200, body: create ? { id: 'DRY-RUN-EVENT', onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/DRY-RUN' }, attendees: (body || {}).attendees || [] } : {} };\n  }\n  return graph(mailbox, method, url, body, r => ({ statusCode: r.statusCode, body: {\n    id: r.body.id, error: r.body.error, onlineMeetingUrl: r.body.onlineMeetingUrl,\n    onlineMeeting: r.body.onlineMeeting ? { joinUrl: r.body.onlineMeeting.joinUrl } : undefined,\n    attendees: Array.isArray(r.body.attendees) ? r.body.attendees.map(a => ({ emailAddress: { address: (a.emailAddress || {}).address } })) : undefined } }));\n}\nconst first = v => Array.isArray(v) ? String(v[0] || '').trim() : String(v || '').trim();\nconst mailsIn = v => (String(v || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(e => e.toLowerCase());\nconst ok = r => r && Number(r.statusCode) >= 200 && Number(r.statusCode) < 300;\nconst errText = r => 'HTTP ' + (r && r.statusCode) + ' ' + JSON.stringify(((r && r.body) || {}).error || (r && r.body) || '').slice(0, 300);\nconst mbBase = mb => mb === 'it' ? GRAPH + '/me' : GRAPH + '/users/' + encodeURIComponent(mb);\nfunction parseAppointment(SRC, EXTRA, REC, RESP_USERS) {\n// the meeting time is read in the deal responsible's\n// Bitrix24 profile time zone (fallback Africa/Cairo, the portal zone) instead of a fixed +04:00.\n// No invite is created when the date is past or a required input is missing (see readyToInvite).\n// when the date or time is missing but the deal has a\n// booking-form booking, the booking start is used (in the owner's zone) and written back to the deal;\n// the email typed on the CRM form is the client; the owner's email is the fallback internal attendee.\n// the invite subject shows the meeting time in the\n// client's time zone (from the client's phone country code; else the booking form zone; else UAE).\n// Outlook shows the event to every attendee in their own calendar time zone.\n// Appointment Time option matched by label from the field's live list; empty deal\n// date/time/text fields are filled from the meeting time (owner zone).\n// New Booking module: the CRM form books a service slot (booking.v1). The slot\n// time, the service (-> 'How can we support your business?') and the booking calendar owner (-> deal owner,\n// the default owner by default) come from the form submission and the booking's calendar event. Outlook and Bitrix24\n// events are sent in the client's time zone, so each attendee sees them in their own zone.\nconst source = SRC;\nconst query = source.query || {};\nconst body = source.body || {};\n\nconst first = (value) =>\n  Array.isArray(value)\n    ? String(value[0] || '').trim()\n    : String(value || '').trim();\n\nconst extractEmails = (value) =>\n  (String(value || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || [])\n    .map((email) => email.trim().toLowerCase());\n\nlet extra = {};\ntry { extra = EXTRA || {}; } catch (e) {}\nlet formEmail = null;\ntry {\n  const formAct = (extra.form || [])[0];\n  const fld = ((formAct && formAct.PROVIDER_PARAMS && formAct.PROVIDER_PARAMS.FIELDS) || []).find((f) => f.code === 'CONTACT_EMAIL');\n  formEmail = fld ? (extractEmails([].concat(fld.value || []).join(' '))[0] || null) : null;\n} catch (e) {}\nconst webhookEmail =\n  extractEmails(first(query.email || query.customerEmail || body.email || body.customerEmail))[0] || null;\nconst customerEmail = formEmail || webhookEmail;\n\nconst dealRaw = first(\n  query.id ||\n  query.dealId ||\n  body['document_id[2]'] ||\n  body.id ||\n  body.dealId\n);\n\nif (!dealRaw) throw new Error('No Deal ID found');\nconst dealId = dealRaw.replace(/^DEAL_/, '');\n\nconst problems = [];\n// sales meetings always include the website organizer; 'Meeting Attendees' is optional.\nconst SALES_ALWAYS = WEBSITE_ORGANIZER;\nlet isDealRecord = true;\ntry { isDealRecord = Number(REC.ENTITY_TYPE_ID) === 2; } catch (e) {}\n\nconst appointmentDate = first(\n  query.date ||\n  query.appointmentDate ||\n  body.date ||\n  body.appointmentDate\n);\nconst appointmentTime = first(query.time || query.appointmentTime || body.time || body.appointmentTime);\n\nconst attendeeRaw = query['email(attendes)'] ?? body['email(attendes)'] ?? '';\nconst attendeeValues = Array.isArray(attendeeRaw)\n  ? attendeeRaw.flat(Infinity)\n  : [attendeeRaw];\nconst internalAttendees = [\n  ...new Set(attendeeValues.flatMap((value) => extractEmails(value))),\n];\n\n// Responsible person and time zone (read before this node).\nlet responsibleUserId = '';\ntry {\n  const deal = REC || {};\n  responsibleUserId = String(deal.ASSIGNED_BY_ID || '').trim();\n} catch (e) {}\nlet timeZone = PORTAL_ZONE;\nlet timeZoneSource = 'fallback: portal time zone';\ntry {\n  const users = RESP_USERS;\n  const user = Array.isArray(users) ? users.find((u) => String(u.ID) === responsibleUserId) || users[0] : null;\n  const zone = String((user && user.TIME_ZONE) || '').trim();\n  if (zone && NOW().setZone(zone).isValid) {\n    timeZone = zone;\n    timeZoneSource = 'responsible user profile';\n  }\n} catch (e) {}\n\nlet ownerEmailFallback = false;\nif (internalAttendees.length === 0) {\n  try {\n    const users = RESP_USERS;\n    const user = Array.isArray(users) ? users.find((u) => String(u.ID) === responsibleUserId) || users[0] : null;\n    const ownerEmail = extractEmails(user && user.EMAIL)[0];\n    if (ownerEmail) { internalAttendees.push(ownerEmail); ownerEmailFallback = true; }\n  } catch (e) {}\n}\n\nconst dateProblems = [];\nlet local = null;\nlet year, month, day, hour, minute, second;\n\nif (!appointmentDate) {\n  dateProblems.push('no appointment date');\n} else {\n  const dateMatch = appointmentDate.match(\n    /^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})(?:\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(AM|PM)?)?$/i\n  );\n  if (!dateMatch) {\n    dateProblems.push('unsupported appointment date \"' + appointmentDate + '\"');\n  } else {\n    const [, firstDatePart, secondDatePart, y, embeddedHour, embeddedMinute, embeddedSecond, embeddedAmpm] = dateMatch;\n    year = y;\n    let hourRaw = embeddedHour;\n    minute = embeddedMinute;\n    second = embeddedSecond || '00';\n    let ampm = embeddedAmpm;\n    let timeOk = true;\n    if (!hourRaw) {\n      const timeMatch = appointmentTime.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(AM|PM)?$/i);\n      if (!timeMatch) {\n        dateProblems.push(appointmentTime ? 'unsupported appointment time \"' + appointmentTime + '\"' : 'no appointment time');\n        timeOk = false;\n      } else {\n        [, hourRaw, minute, second = '00', ampm] = timeMatch;\n      }\n    }\n    const firstNumber = Number(firstDatePart);\n    const secondNumber = Number(secondDatePart);\n    if (firstNumber > 12 && secondNumber <= 12) {\n      day = firstNumber;\n      month = secondNumber;\n    } else {\n      month = firstNumber;\n      day = secondNumber;\n    }\n    if (month < 1 || month > 12 || day < 1 || day > 31) {\n      dateProblems.push('invalid appointment date \"' + appointmentDate + '\"');\n      timeOk = false;\n    }\n    if (timeOk) {\n      hour = Number(hourRaw);\n      if (ampm) {\n        if (hour < 1 || hour > 12) { dateProblems.push('invalid 12-hour time'); timeOk = false; }\n        if (ampm.toUpperCase() === 'PM' && hour !== 12) hour += 12;\n        if (ampm.toUpperCase() === 'AM' && hour === 12) hour = 0;\n      } else if (hour > 23) {\n        dateProblems.push('invalid 24-hour time'); timeOk = false;\n      }\n    }\n    if (timeOk) {\n      const pad = (value) => String(value).padStart(2, '0');\n      local = year + '-' + pad(month) + '-' + pad(day) + 'T' + pad(hour) + ':' + minute + ':' + second;\n    }\n  }\n}\n\nlet start = null;\nlet end = null;\nif (local) {\n  start = DateTime.fromISO(local, { zone: timeZone });\n  if (!start.isValid) {\n    dateProblems.push('invalid appointment date/time');\n    start = null;\n  } else {\n    end = start.plus({ hours: 1 });\n  }\n}\n\n// SPA onboarding: the session date/time field is used when Appointment Date/Time are empty.\nlet usedSession = false;\nif (!start) {\n  try {\n    const sa = String(REC.SESSION_AT || '').trim();\n    const s2 = sa ? DateTime.fromISO(sa) : null;\n    if (s2 && s2.isValid) { start = s2.setZone(timeZone); end = start.plus({ hours: 1 }); usedSession = true; dateProblems.length = 0; }\n  } catch (e) {}\n}\n\n// Booking-form booking: used only when the date or time is missing.\nlet usedBooking = false;\nlet bookingInfo = null;\nif (!start) {\n  const bookings = (extra.booking || []).filter((b) => b && b.ACTIVE !== 'N' && b.DELETED !== 'Y');\n  const b = bookings[0];\n  if (b) {\n    const raw = String(b.DATE_FROM || '').trim().toUpperCase();\n    const zone = String(b.TZ_FROM || '').trim() || CLIENT_ZONE;\n    let bs = DateTime.fromFormat(raw, 'LL/dd/yyyy hh:mm:ss a', { zone });\n    if (!bs.isValid) bs = DateTime.fromFormat(raw, 'dd.LL.yyyy HH:mm:ss', { zone });\n    if (!bs.isValid) bs = DateTime.fromFormat(raw, 'yyyy-LL-dd HH:mm:ss', { zone });\n    if (bs.isValid) {\n      start = bs.setZone(timeZone);\n      const len = Number(b.DT_LENGTH) > 0 ? Number(b.DT_LENGTH) : 3600;\n      end = start.plus({ seconds: len });\n      usedBooking = true;\n      bookingInfo = { eventId: b.ID, raw: b.DATE_FROM, zone, lengthSeconds: len };\n    } else {\n      dateProblems.push('booking time could not be read (\"' + b.DATE_FROM + '\")');\n    }\n  }\n}\n// New Booking module: service + time slot booked on the CRM form.\nconst SERVICES = {\n  // REPLACE: Booking module service (SKU) ID -> [service name, list option ID of the deal's service field]\n  101: ['Service A', '201'], 102: ['Service B', '202'], 103: ['Service C', '203'],\n};\nconst DEFAULT_BOOKING_OWNER = 0; // REPLACE: Bitrix24 user ID used when the booking's calendar owner cannot be read\nlet newBooking = null;\ntry {\n  const formAct = (extra.form || [])[0];\n  const bf = ((formAct && formAct.PROVIDER_PARAMS && formAct.PROVIDER_PARAMS.FIELDS) || []).find((f) => f.type === 'booking');\n  const v = bf ? [].concat(bf.value || [])[0] : null;\n  if (v && Number(v.dateFromTs) > 0) {\n    const res0 = (v.resources || [])[0] || {};\n    const skuId = Number(((res0.skus || [])[0] || {}).id || 0);\n    newBooking = {\n      from: Number(v.dateFromTs), to: Number(v.dateToTs) > Number(v.dateFromTs) ? Number(v.dateToTs) : Number(v.dateFromTs) + 1800,\n      zone: String(v.timezone || ''), resourceId: Number(res0.id || 0), skuId,\n      service: SERVICES[skuId] ? SERVICES[skuId][0] : '', serviceEnumId: SERVICES[skuId] ? SERVICES[skuId][1] : '',\n    };\n  }\n} catch (e) {}\nif (newBooking) {\n  try {\n    const nb = ((extra.nb || {}).booking || [])[0];\n    if (nb && Number(nb.datePeriod && nb.datePeriod.from && nb.datePeriod.from.timestamp) === newBooking.from) {\n      newBooking.bookingId = nb.id;\n      if (!newBooking.zone) newBooking.zone = String(nb.datePeriod.from.timezone || '');\n      const links = (extra.nbx || {}).externalData || [];\n      const idx = links.findIndex((l) => l.entityTypeId === 'EVENT');\n      const ev = idx === 0 ? extra.nbe0 : idx === 1 ? extra.nbe1 : null;\n      const us = idx === 0 ? extra.nbu0 : idx === 1 ? extra.nbu1 : null;\n      if (ev && ev.ID) { newBooking.eventId = String(ev.ID); newBooking.ownerId = Number(ev.OWNER_ID) || 0; }\n      const u = Array.isArray(us) ? us[0] : null;\n      if (u && String(u.ID) === String(newBooking.ownerId)) {\n        newBooking.ownerEmail = extractEmails(u.EMAIL)[0] || '';\n        newBooking.ownerZone = String(u.TIME_ZONE || '');\n      }\n    }\n  } catch (e) {}\n  if (!newBooking.ownerId) { newBooking.ownerId = DEFAULT_BOOKING_OWNER; newBooking.ownerSource = 'default '; }\n  else newBooking.ownerSource = 'booking calendar event';\n  if (!newBooking.ownerEmail) {\n    const du = [].concat(extra.defOwner || []).find((u) => u && String(u.ID) === String(newBooking.ownerId));\n    if (du) { newBooking.ownerEmail = extractEmails(du.EMAIL)[0] || ''; newBooking.ownerZone = String(du.TIME_ZONE || ''); }\n  }\n}\nlet usedNewBooking = false;\nif (!start && newBooking) {\n  if (newBooking.ownerZone && NOW().setZone(newBooking.ownerZone).isValid) {\n    timeZone = newBooking.ownerZone; timeZoneSource = 'booking calendar owner profile';\n  } else if (String(newBooking.ownerId) !== responsibleUserId) {\n    timeZone = PORTAL_ZONE; timeZoneSource = 'fallback: portal time zone (booking owner)';\n  }\n  start = DateTime.fromSeconds(newBooking.from).setZone(timeZone);\n  end = DateTime.fromSeconds(newBooking.to).setZone(timeZone);\n  usedBooking = true;\n  usedNewBooking = true;\n  bookingInfo = { eventId: newBooking.eventId || null, bookingId: newBooking.bookingId || null, zone: newBooking.zone,\n    lengthSeconds: newBooking.to - newBooking.from, newModule: true };\n  if (newBooking.ownerEmail) {\n    if (ownerEmailFallback) internalAttendees.length = 0;\n    if (!internalAttendees.includes(newBooking.ownerEmail)) internalAttendees.push(newBooking.ownerEmail);\n  }\n}\nif (!start) problems.push(...dateProblems);\n\n// Write-back values in the owner's zone: all three when the booking was used (they may hold the\n// server-time copy), otherwise only the deal fields that are still empty.\nlet writeBack = null;\nlet timeSlotMissing = false;\nlet dealFields = {};\ntry { dealFields = REC || {}; } catch (e) {}\n// the service is in the subject for every booking. Deals from the old\n// booking field take it from 'How can we support your business?' (list, else its text copy).\nconst SUPPORT_NAMES = Object.fromEntries(Object.values(SERVICES).map(([name, id]) => [id, name]));\nconst supportRaw = dealFields.UF_CRM_SUPPORT_SERVICE;\nconst supportIds = (Array.isArray(supportRaw) ? supportRaw : [supportRaw]).map(v => String(v || '').trim()).filter(Boolean);\nconst dealService = supportIds.map(id => SUPPORT_NAMES[id]).filter(Boolean)[0] || String(dealFields.UF_CRM_SERVICE_TEXT || '').trim();\nconst subjectService = (newBooking && newBooking.service) || dealService;\nconst isEmpty = (v) => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '0';\nconst emptyDate = isEmpty(dealFields.UF_CRM_APPOINTMENT_DATE);\nconst emptyTime = isEmpty(dealFields.UF_CRM_APPOINTMENT_TIME);\nconst emptyText = isEmpty(dealFields.UF_CRM_APPOINTMENT_TEXT);\nif (start && (usedBooking || emptyDate || emptyTime || emptyText)) {\n  // Appointment Time drop-down: matched by its label (e.g. \"9:00 AM\") from the field's live option list,\n  // so options added later are picked up; fallback to the original 9:00 AM-10:00 PM id pattern.\n  let slotId = '';\n  const timeOptions = (((extra.timeField || [])[0] || {}).LIST) || [];\n  if (start.second === 0) {\n    const label = start.toFormat('h:mm a').toUpperCase();\n    const hit = timeOptions.find((o) => String(o.VALUE || '').trim().toUpperCase() === label);\n    if (hit) slotId = String(hit.ID);\n    if (!hit && timeOptions.length === 0) {\n      const minutes = (start.hour - 9) * 60 + start.minute;\n      if (minutes >= 0 && minutes <= 780 && minutes % 30 === 0) slotId = String(TIME_OPTION_BASE_ID + 2 * (minutes / 30));\n    }\n  }\n  timeSlotMissing = !slotId;\n  const wb = {};\n  if (usedBooking || emptyDate) wb.UF_CRM_APPOINTMENT_DATE = start.toFormat('yyyy-LL-dd');\n  if (usedBooking || emptyText) wb.UF_CRM_APPOINTMENT_TEXT = start.toFormat('LL/dd/yyyy h:mm a');\n  if (slotId && (usedBooking || emptyTime)) wb.UF_CRM_APPOINTMENT_TIME = slotId;\n  if (!(usedBooking || emptyTime)) timeSlotMissing = false;\n  if (usedNewBooking) {\n    if (newBooking.serviceEnumId) wb.UF_CRM_SUPPORT_SERVICE = newBooking.serviceEnumId;\n    if (newBooking.service) wb.UF_CRM_SERVICE_TEXT = newBooking.service;\n    if (newBooking.ownerId && String(newBooking.ownerId) !== responsibleUserId) wb.ASSIGNED_BY_ID = newBooking.ownerId;\n  }\n  writeBack = Object.keys(wb).length ? wb : null;\n}\n// 'How can we support your business?' is no longer on the form. The booked service fills it\n// (and the service text) whenever this deal's current booking is found, whatever filled the date and time.\nif (newBooking && newBooking.bookingId && isDealRecord) {\n  const wb2 = Object.assign({}, writeBack || {});\n  if (newBooking.serviceEnumId && !supportIds.includes(String(newBooking.serviceEnumId))) wb2.UF_CRM_SUPPORT_SERVICE = newBooking.serviceEnumId;\n  if (newBooking.service && String(dealFields.UF_CRM_SERVICE_TEXT || '').trim() !== newBooking.service) wb2.UF_CRM_SERVICE_TEXT = newBooking.service;\n  writeBack = Object.keys(wb2).length ? wb2 : null;\n}\n\n// people fill Appointment Date + Time; n8n fills 'Meeting Date & Time (auto)'.\nif (start && start.isValid) {\n  const cur = String(dealFields.UF_CRM_APP_MEETING_AT || '').trim();\n  const curDt = cur ? DateTime.fromISO(cur) : null;\n  if (!curDt || !curDt.isValid || curDt.toMillis() !== start.toMillis()) {\n    writeBack = Object.assign({}, writeBack || {}, { UF_CRM_APP_MEETING_AT: start.toISO({ suppressMilliseconds: true }) });\n  }\n}\n\nconst inFuture = Boolean(start) && start.toMillis() > NOW_MS;\nconst isPast = Boolean(start) && !inFuture;\nif (isDealRecord && !internalAttendees.includes(SALES_ALWAYS)) internalAttendees.push(SALES_ALWAYS);\nif (!customerEmail) problems.push('no client email on the deal');\nif (internalAttendees.length === 0) problems.push('no internal attendee (Meeting Attendees field is empty)');\n\nconst account =\n  first(query.Account || query.account || body.Account || body.account) ||\n  'Company';\n\nconst attendeeEmails = [...new Set([...internalAttendees, ...(customerEmail ? [customerEmail] : [])])];\n\nconst responsiblePersonName = first(\n  query.Responsible_person ||\n  query.responsible_person ||\n  query.responsiblePerson ||\n  body.Responsible_person ||\n  body.responsible_person ||\n  body.responsiblePerson\n);\n\n// Client time zone: phone country code -> booking form zone -> Asia/Dubai (the company's market).\nconst PHONE_ZONES = [\n  ['971', 'Asia/Dubai'], ['966', 'Asia/Riyadh'], ['965', 'Asia/Kuwait'], ['974', 'Asia/Qatar'],\n  ['973', 'Asia/Bahrain'], ['968', 'Asia/Muscat'], ['962', 'Asia/Amman'], ['961', 'Asia/Beirut'],\n  ['964', 'Asia/Baghdad'], ['963', 'Asia/Damascus'], ['970', 'Asia/Hebron'], ['967', 'Asia/Aden'],\n  ['212', 'Africa/Casablanca'], ['213', 'Africa/Algiers'], ['216', 'Africa/Tunis'], ['218', 'Africa/Tripoli'],\n  ['249', 'Africa/Khartoum'], ['20', 'Africa/Cairo'], ['90', 'Europe/Istanbul'], ['91', 'Asia/Kolkata'],\n  ['92', 'Asia/Karachi'], ['44', 'Europe/London'], ['49', 'Europe/Berlin'], ['33', 'Europe/Paris'],\n  ['34', 'Europe/Madrid'], ['39', 'Europe/Rome'], ['31', 'Europe/Amsterdam'], ['41', 'Europe/Zurich'],\n  ['353', 'Europe/Dublin'], ['65', 'Asia/Singapore'], ['60', 'Asia/Kuala_Lumpur'], ['63', 'Asia/Manila'],\n];\nconst ZONE_LABELS = {\n  'Asia/Dubai': 'UAE time', 'Asia/Riyadh': 'KSA time', 'Asia/Kuwait': 'Kuwait time', 'Asia/Qatar': 'Qatar time',\n  'Asia/Bahrain': 'Bahrain time', 'Asia/Muscat': 'Oman time', 'Africa/Cairo': 'Egypt time', 'Asia/Amman': 'Jordan time',\n  'Asia/Beirut': 'Lebanon time', 'Europe/London': 'UK time', 'Asia/Kolkata': 'India time', 'Asia/Karachi': 'Pakistan time',\n};\nconst phoneCandidates = [];\nlet dialCode = '';\ntry {\n  const formAct = (extra.form || [])[0];\n  const formFields = (formAct && formAct.PROVIDER_PARAMS && formAct.PROVIDER_PARAMS.FIELDS) || [];\n  // the booking forms send the dial code in its own 'Phone Country Code' list and the phone\n  // without it (the form mask only adds '+'), so when the dial code is there it is the only source.\n  const cc = formFields.find((f) => f.code === 'CONTACT_UF_CRM_COUNTRY_CODE' || /country code/i.test(String(f.caption || f.name || '')));\n  const ccValue = cc ? [].concat(cc.value || [])[0] : '';\n  dialCode = String((ccValue && typeof ccValue === 'object') ? (ccValue.title || '') : (ccValue || '')).replace(/\\D/g, '');\n  const pf = formFields.find((f) => f.code === 'CONTACT_PHONE');\n  if (dialCode) phoneCandidates.push('+' + dialCode);\n  else if (pf) phoneCandidates.push(...[].concat(pf.value || []));\n} catch (e) {}\nif (!dialCode) { try { phoneCandidates.push(...((extra.contact && extra.contact.PHONE) || []).map((p) => p.VALUE)); } catch (e) {} }\nlet clientTimeZone = null;\nlet clientTimeZoneSource = '';\nfor (const p of phoneCandidates) {\n  const raw = String(p || '').trim();\n  if (!/^(\\+|00)/.test(raw)) continue; // no country code: cannot tell\n  const digits = raw.replace(/^00/, '').replace(/\\D/g, '');\n  const hit = PHONE_ZONES.filter(([code]) => digits.startsWith(code)).sort((a, b) => b[0].length - a[0].length)[0];\n  if (hit) { clientTimeZone = hit[1]; clientTimeZoneSource = 'client phone +' + hit[0]; break; }\n}\nif (!clientTimeZone && bookingInfo && bookingInfo.zone && NOW().setZone(bookingInfo.zone).isValid) {\n  clientTimeZone = bookingInfo.zone; clientTimeZoneSource = 'booking form time zone';\n}\nif (!clientTimeZone) { clientTimeZone = CLIENT_ZONE; clientTimeZoneSource = 'default (UAE)'; }\nconst gmt = (dt) => {\n  const o = dt.offset; const h = Math.trunc(Math.abs(o) / 60); const m = Math.abs(o) % 60;\n  return 'GMT' + (o < 0 ? '-' : '+') + h + (m ? ':' + String(m).padStart(2, '0') : '');\n};\nconst zoneLabel = (zone, dt) => (ZONE_LABELS[zone] || zone.split('/').pop().replace(/_/g, ' ') + ' time') + ', ' + gmt(dt);\nconst clientStart = start ? start.setZone(clientTimeZone) : null;\nconst clientTimeLabel = clientStart ? clientStart.toFormat('ccc d LLL yyyy, h:mm a') + ' (' + zoneLabel(clientTimeZone, clientStart) + ')' : '';\nconst clientEnd = end ? end.setZone(clientTimeZone) : null;\nconst ownerTimeLabel = start ? start.toFormat('ccc d LLL yyyy, h:mm a') + ' (' + zoneLabel(timeZone, start) + ')' : '';\n\nconst fmt = \"yyyy-LL-dd'T'HH:mm:ss\";\nconst readyToInvite = Boolean(start) && inFuture && problems.length === 0;\nlet skipReason = '';\nif (!readyToInvite) {\n  const parts = [];\n  if (isPast) parts.push('the meeting time ' + start.toFormat('d LLL yyyy, h:mm a') + ' (' + timeZone + ') is already in the past');\n  parts.push(...problems);\n  skipReason = parts.join('; ');\n}\n\nreturn {\n    dealId,\n    customerEmail,\n    hasCustomerEmail: Boolean(customerEmail),\n    internalAttendees,\n    attendeeEmails,\n    appointmentDate,\n    appointmentTime,\n    timeZone,\n    timeZoneSource,\n    responsibleUserIdFromDeal: responsibleUserId,\n    startDateTime: start ? start.toFormat(fmt) : null,\n    endDateTime: end ? end.toFormat(fmt) : null,\n    startOffsetIso: start ? start.toISO({ suppressMilliseconds: true }) : null,\n    clientStartDateTime: clientStart ? clientStart.toFormat(fmt) : null,\n    clientEndDateTime: clientEnd ? clientEnd.toFormat(fmt) : null,\n    clientStartOffsetIso: clientStart ? clientStart.toISO({ suppressMilliseconds: true }) : null,\n    clientEndOffsetIso: clientEnd ? clientEnd.toISO({ suppressMilliseconds: true }) : null,\n    usedNewBooking,\n    newBooking,\n    service: newBooking ? newBooking.service : '',\n    bookingOwnerId: usedNewBooking ? newBooking.ownerId : null,\n    endOffsetIso: end ? end.toISO({ suppressMilliseconds: true }) : null,\n    startIso: start ? start.toUTC().toISO() : null,\n    startLabel: start ? start.toFormat('d LLL yyyy, h:mm a') + ' (' + timeZone + ')' : '',\n    inFuture,\n    isPast,\n    problems,\n    readyToInvite,\n    inputsMissing: problems.length > 0,\n    usedBooking,\n    usedSession,\n    bookingInfo,\n    writeBack,\n    timeSlotMissing,\n    formEmail,\n    webhookEmail,\n    ownerEmailFallback,\n    skipReason,\n    subject: (first(query.meeting || body.meeting) || (Number(REC.ENTITY_TYPE_ID) === 2 ? 'Free consultation' : 'Meeting')) + ' | ' + // robot label; deals default 'Free consultation'\n      (subjectService ? subjectService + ' | ' : '') + account + (clientTimeLabel ? ' | ' + clientTimeLabel : ''),\n    clientTimeZone,\n    clientTimeZoneSource,\n    clientTimeLabel,\n    ownerTimeLabel,\n    account,\n    responsiblePersonName,\n  };\n}\n\n// ---- Which trigger started this run --------------------------------------------------------\nconst TRIGGERS = { deal: 'Receive Deal Webhook', spa: 'Receive SPA Webhook', calendar: 'Receive Calendar Event',\n  booking: 'Receive Booking Created', website: 'Receive Website Form Deal', hourly: 'Every hour at :01' };\nconst fired = n => { try { return $(n).isExecuted; } catch (e) { return false; } };\nconst FLOW = Object.keys(TRIGGERS).find(k => fired(TRIGGERS[k]));\nconst HOOK = FLOW && FLOW !== 'hourly' ? $(TRIGGERS[FLOW]).first().json : {};\nDRY = String(first((HOOK.query || {}).dryRun)) === '1' || (FLOW === 'hourly' && $execution.mode !== 'production');\nconst describe = r => r.to === 'bitrix' ? 'Bitrix ' + r.method : r.to === 'wait' ? 'Wait ' + r.seconds + 's (' + (r.note || '') + ')'\n  : r.to === 'find' ? 'Bookings table: find entry ' + r.id : r.to === 'save' ? 'Bookings table: save booking ' + r.row.mainId\n  : 'Microsoft ' + (r.to === 'it' ? '(IT mailbox) ' : '(organizer) ') + r.method + ' ' + String(r.url).replace(GRAPH, '').split('?')[0];\n\nlet RESULT;\ntry {\n  if (FLOW === 'deal' || FLOW === 'spa') RESULT = await meeting(FLOW, null);\n  // Calendar entry changes are accepted on the calendar address and on the booking-created address (Bitrix sends them to the latter).\n  else if ((FLOW === 'calendar' || FLOW === 'booking') && /^ONCALENDARENTRY(UPDATE|DELETE)$/.test(String((HOOK.body || {}).event || ''))) RESULT = await calendarChange();\n  else if (FLOW === 'calendar') RESULT = await calendarEntry();\n  else if (FLOW === 'booking') RESULT = await bookingCreated();\n  else if (FLOW === 'website') RESULT = await websiteForm();\n  else if (FLOW === 'hourly') RESULT = await sameDayBlock();\n  else throw new Error('Started by an unknown trigger');\n} catch (e) {\n  if (e instanceof Need) return [{ json: { req: e.req, next: describe(e.req), state: P, log: LOG } }];\n  throw e;\n}\nreturn [{ json: Object.assign({ done: true, flow: FLOW, testMode: DRY }, RESULT || {}, { summary: LOG, requests: P.replies.length }) }];\n\n// ============================================================================================\n// MEETING (Deal / SPA robot, or a personal booking link)\n// ============================================================================================\nasync function meeting(kind, personalSlot) {\n  const S = { kind };\n  if (personalSlot) {\n    const ps = personalSlot, zone = SLOT_COPY_USERS.includes(Number(ps.ownerId)) ? 'Asia/Dubai' : (ps.zone || CLIENT_ZONE), fmt = \"yyyy-LL-dd'T'HH:mm:ss\";\n    const st = DateTime.fromISO(ps.startIso).setZone(zone), en = DateTime.fromISO(ps.endIso).setZone(zone);\n    const label = st.toFormat('ccc d LLL yyyy, h:mm a') + ' (' + zone + ')';\n    S.kind = 'slot'; S.ps = ps; S.tag = 'Bitrix slot event ID: ' + ps.eventId; S.recordLabel = 'Bitrix slot event ' + ps.eventId;\n    // Bitrix does not give out the booker's email, so usually only the owner is invited; the link goes to the booking chat.\n    S.p = { customerEmail: ps.guestEmails[0] || '', attendeeEmails: [...new Set([...ps.guestEmails, ps.ownerEmail].filter(Boolean))], startIso: st.toUTC().toISO(),\n      subject: 'Meeting | ' + (ps.guestName || ps.guestEmails[0] || 'Client') + ' | ' + label,\n      clientStartDateTime: st.toFormat(fmt), clientEndDateTime: en.toFormat(fmt), clientTimeZone: zone, clientTimeLabel: label };\n    S.org = chooseFor(ps.ownerEmail, ps.form ? 'personal booking form of ' + ps.form.cfg.name : 'slot owner (personal booking link)');\n    if (ps.form) { S.p.subject = ps.form.subject; S.tag = 'Bitrix booking ' + ps.form.bookingId + ', calendar entry ID: ' + ps.eventId + (ps.form.itemId ? '\\nonboarding SPA item ID: ' + ps.form.itemId : '');\n      S.recordLabel = 'booking ' + ps.form.bookingId + ' on ' + ps.form.cfg.name + \"'s form\" + (ps.form.itemId ? ' (onboarding SPA item ' + ps.form.itemId + ')' : ''); }\n    if (!st.isValid || st.toMillis() <= NOW_MS) { log('Skipped: slot time is missing or already past.'); return { record: S.recordLabel }; }\n  } else {\n    const stop = await readRecord(kind, S);\n    if (stop) return { record: S.recordLabel };\n  }\n  const p = S.p;\n  log('Organizer: ' + (S.org.organizerEmail || 'IT mailbox') + ' (rule: ' + S.org.organizerRule + (S.org.organizerFallbackReason ? '; ' + S.org.organizerFallbackReason : '') + ')');\n\n  // Look for a meeting made earlier for this record: organizer calendar first, then the IT mailbox.\n  const tags = [S.tag]; if (S.kind === 'deal') tags.push('Bitrix Deal: ' + p.dealId);\n  const slim = r => {\n    if (!ok(r)) return { error: errText(r) };\n    return { next: r.body['@odata.nextLink'] || '', value: (r.body.value || []).filter(e => {\n      const body = String((e.body && e.body.content) || e.bodyPreview || '');\n      return tags.some(t => body.includes(t));\n    }).map(e => ({ id: e.id, start: e.start, onlineMeeting: { joinUrl: (e.onlineMeeting || {}).joinUrl || '' }, onlineMeetingUrl: e.onlineMeetingUrl || '',\n      attendees: (e.attendees || []).map(a => ({ emailAddress: { address: String((a.emailAddress || {}).address || '') } })) })) };\n  };\n  async function readCalendar(mb) {\n    let url = mbBase(mb) + '/calendarView?startDateTime=' + encodeURIComponent(NOW().minus({ days: 1 }).toUTC().toISO()) +\n      '&endDateTime=' + encodeURIComponent(NOW().plus({ days: 90 }).toUTC().toISO()) +\n      '&$top=200&$select=subject,body,bodyPreview,start,end,attendees,isOnlineMeeting,onlineMeeting,onlineMeetingUrl,webLink';\n    const events = [];\n    for (let page = 0; page < 20 && url; page++) {\n      const r = await graph(mb, 'GET', url, null, slim);\n      if (r.error) return { error: r.error };\n      events.push(...r.value); url = r.next;\n    }\n    return { events };\n  }\n  let orgEvents = [];\n  if (S.org.useOrganizerCalendar) {\n    let r = await readCalendar(S.org.organizerEmail);\n    if (r.error && S.org.organizerEmail !== FALLBACK_ORGANIZER) {\n      log('Could not read ' + S.org.organizerEmail + ' calendar (' + r.error + '): the fallback organizer is used instead.');\n      S.org.organizerFallbackReason = 'Microsoft refused access to ' + S.org.organizerEmail + \"'s calendar\";\n      S.org.organizerEmail = FALLBACK_ORGANIZER; S.org.organizerRule += ' -> fallback organizer';\n      r = await readCalendar(FALLBACK_ORGANIZER);\n    }\n    if (r.error) {\n      log('Could not read ' + S.org.organizerEmail + ' calendar (' + r.error + '): using the IT mailbox.');\n      S.org.organizerFallbackReason = 'Microsoft refused access to ' + S.org.organizerEmail + \"'s calendar\";\n      S.org.useOrganizerCalendar = false; S.org.organizerEmail = '';\n    } else orgEvents = r.events;\n  }\n  const itRead = await readCalendar('it');\n  if (itRead.error) log('Could not read the IT calendar (' + itRead.error + ').');\n  const itEvents = itRead.events || [];\n\n  const customer = String(p.customerEmail || '').toLowerCase();\n  const isMatch = e => !customer || (e.attendees || []).some(a => String(a.emailAddress.address).toLowerCase() === customer);\n  let ev = orgEvents.find(isMatch), mb = ev ? S.org.organizerEmail : '';\n  if (!ev) { ev = itEvents.find(isMatch); if (ev) mb = 'it'; }\n  const start = p.clientStartDateTime ? { dateTime: p.clientStartDateTime, timeZone: p.clientTimeZone } : { dateTime: p.startDateTime, timeZone: p.timeZone };\n  const end = p.clientEndDateTime ? { dateTime: p.clientEndDateTime, timeZone: p.clientTimeZone } : { dateTime: p.endDateTime, timeZone: p.timeZone };\n\n  if (!ev && S.kind === 'slot' && S.org.useOrganizerCalendar && (OUTLOOK_SYNCED_USERS.includes(Number(S.ps.ownerId)) || SLOT_COPY_USERS.includes(Number(S.ps.ownerId))) &&\n      S.org.organizerEmail === String(S.ps.ownerEmail || '').toLowerCase()) {\n    const mb0 = S.org.organizerEmail, st0 = DateTime.fromISO(p.startIso);\n    const nm = v => String(v || '').replace(/\\s+/g, ' ').trim().toLowerCase();\n    const url = mbBase(mb0) + '/calendarView?startDateTime=' + encodeURIComponent(st0.toUTC().toISO()) + '&endDateTime=' +\n      encodeURIComponent(st0.plus({ minutes: 1 }).toUTC().toISO()) + '&$top=50&$select=id,subject,start,isOrganizer,isOnlineMeeting,onlineMeeting';\n    let copy = null;\n    for (let t = 0; t < 8 && !copy; t++) {\n      if (t) await pause(30, 'waiting for the booking to reach Outlook (calendar sync)');\n      const r = await graph(mb0, 'GET', url, null, x => ok(x) ? { list: (x.body.value || []).map(e => ({ id: e.id, subject: e.subject, isOrganizer: e.isOrganizer,\n        joinUrl: (e.onlineMeeting || {}).joinUrl || '' })) } : { error: errText(x) });\n      if (r.error) { log('Could not read the booking copy in Outlook: ' + r.error); break; }\n      copy = r.list.find(e => nm(e.subject) === nm(S.ps.name)) || null;\n    }\n    if (!copy) log('Booking copy not found in Outlook: a separate Teams meeting is made.');\n    else if (copy.isOrganizer === false) log('Booking copy in Outlook is not owned by ' + mb0 + ': a separate Teams meeting is made.');\n    else {\n      let link = copy.joinUrl;\n      if (!link) {\n        const pr = await graphWrite(mb0, 'PATCH', mbBase(mb0) + '/events/' + encodeURIComponent(copy.id), Object.assign({ isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness' },\n          S.ps.form ? { subject: p.subject, body: { contentType: 'HTML', content: S.tag.replace(/\\n/g, '<br>') } } : {}));\n        link = ok(pr) ? (((pr.body || {}).onlineMeeting || {}).joinUrl || (pr.body || {}).onlineMeetingUrl || '') : '';\n        if (!ok(pr)) log('Teams could not be added to the booking copy: ' + errText(pr));\n      }\n      if (link) { S.slotCopy = true; S.mailbox = mb0; S.event = { id: copy.id, attendees: [] }; S.teamsLink = link; S.created = true;\n        log('Teams added to the booking already in ' + mb0 + \"'s Outlook (one calendar entry).\"); }\n    }\n  }\n  if (S.slotCopy) { /* done above */ }\n  else if (!ev) {\n    S.mailbox = S.org.useOrganizerCalendar ? S.org.organizerEmail : 'it';\n    const own = S.mailbox.toLowerCase();\n    const body = { subject: p.subject, body: { contentType: 'HTML', content: S.tag }, start, end,\n      attendees: p.attendeeEmails.filter(e => own === 'it' || e.toLowerCase() !== own).map(e => ({ emailAddress: { address: e }, type: 'required' })),\n      isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness', showAs: 'busy' };\n    const r = await graphWrite(S.mailbox, 'POST', S.mailbox === 'it' ? GRAPH + '/me/calendars/' + encodeURIComponent(IT_CALENDAR_ID) + '/events' : mbBase(S.mailbox) + '/events', body);\n    if (!ok(r)) throw new Error('Teams meeting was not created in ' + (S.mailbox === 'it' ? 'the IT mailbox' : S.mailbox) + ': ' + errText(r));\n    S.event = r.body; S.created = true; S.teamsLink = (r.body.onlineMeeting || {}).joinUrl || r.body.onlineMeetingUrl || '';\n    log('Teams meeting created in ' + (S.mailbox === 'it' ? 'the IT mailbox' : S.mailbox + \"'s calendar\") + '.');\n    if (!S.org.useOrganizerCalendar && S.org.organizerFallbackReason !== 'organizer calendars switched off' && S.rec)\n      await bxWrite('crm.timeline.comment.add', { fields: { ENTITY_ID: Number(p.dealId), ENTITY_TYPE: S.entityType,\n        COMMENT: 'The Teams meeting was created from the shared IT mailbox, not from the organizer, because ' + S.org.organizerFallbackReason +\n          ' (rule: ' + S.org.organizerRule + '). To fix it for next time, add this person to the Company organizers in Microsoft 365 and in the n8n workflow (Next step settings).' } }, 'note: meeting made from the IT mailbox');\n  } else {\n    S.mailbox = mb; S.event = { id: ev.id, attendees: ev.attendees || [] };\n    S.teamsLink = (ev.onlineMeeting || {}).joinUrl || ev.onlineMeetingUrl || '';\n    log('Existing Teams meeting found in ' + (mb === 'it' ? 'the IT mailbox' : mb + \"'s calendar\") + '.');\n    const raw = (ev.start || {}).dateTime, zone = String((ev.start || {}).timeZone || '');\n    let existing = null;\n    if (raw) existing = /[zZ]$|[+-]\\d\\d:\\d\\d$/.test(raw) ? DateTime.fromISO(raw)\n      : (!zone || /^(utc|coordinated universal time)$/i.test(zone)) ? DateTime.fromISO(raw.replace(/(\\.\\d{3})\\d*$/, '$1'), { zone: 'utc' }) : DateTime.fromISO(raw, { zone });\n    const same = existing && existing.isValid && Math.abs(existing.toMillis() - Date.parse(p.startIso)) <= 5 * 60 * 1000;\n    if (!same) {\n      const r = await graphWrite(mb, 'PATCH', mbBase(mb) + '/events/' + encodeURIComponent(ev.id), { subject: p.subject, start, end });\n      if (!ok(r)) throw new Error('Teams meeting was not moved: ' + errText(r));\n      log('Teams meeting moved to ' + (p.clientTimeLabel || p.startLabel) + '.');\n      if (p.customerEmail) {\n        const m = await graphWrite(mb, 'POST', mbBase(mb) + '/sendMail', { message: { subject: 'Your Company consultation has been rescheduled',\n          body: { contentType: 'Text', content: 'Hello,\\n\\nYour Company consultation has been rescheduled.\\n\\nNew appointment: ' + (p.clientTimeLabel || p.appointmentDate) +\n            '\\nJoin the Microsoft Teams meeting: ' + (S.teamsLink || '') + '\\n\\nBest regards,\\nCompany Team' },\n          toRecipients: [{ emailAddress: { address: p.customerEmail } }] }, saveToSentItems: true });\n        log(ok(m) ? 'Reschedule email sent to ' + p.customerEmail + '.' : 'Reschedule email FAILED: ' + errText(m));\n      }\n    }\n  }\n  // Add guests missing from the meeting.\n  const own = String(S.mailbox || 'it').toLowerCase();\n  const present = ((S.event && S.event.attendees) || []).map(a => String((a.emailAddress || {}).address || '').toLowerCase()).filter(Boolean);\n  const required = p.attendeeEmails.map(e => e.toLowerCase()).filter(e => own === 'it' || e !== own);\n  const missing = required.filter(e => !present.includes(e));\n  if (missing.length && S.event && S.event.id) {\n    log('Guests missing from the meeting: ' + missing.join(', '));\n    const r = await graphWrite(S.mailbox, 'PATCH', mbBase(S.mailbox) + '/events/' + encodeURIComponent(S.event.id),\n      { attendees: [...new Set([...present, ...required])].map(e => ({ emailAddress: { address: e }, type: 'required' })) });\n    if (!ok(r)) throw new Error('Guests were not added to the Teams meeting: ' + errText(r));\n    log('Missing guests added.');\n  }\n  if (!S.teamsLink) throw new Error('No Teams join link returned. Check that Teams meetings are enabled for ' + (S.mailbox === 'it' ? 'the IT mailbox' : S.mailbox) + '.');\n  if (S.kind !== 'slot') await finishInBitrix(S);\n  else {\n    if (S.ps.form) await personalFormFinish(S);\n    else if (S.created) await shareSlotLink(S);\n    else log('Personal booking: Teams meeting already existed, link not posted again.');\n    const ps = S.ps;\n    await saveBooking({ mainId: ps.eventId, ownerCopyId: ps.ownerEntryId, kind: 'slot', ownerId: ps.ownerId, chatId: ps.chatId, mailbox: S.mailbox,\n      graphEventId: S.event && S.event.id, teamsLink: S.teamsLink, startIso: ps.startIso, endIso: ps.endIso, status: 'active' }, 'booking kept for cancel and move');\n  }\n  return { record: S.recordLabel, organizer: S.org.organizerEmail || 'IT mailbox', teamsLink: S.teamsLink };\n}\n\n// Personal booking link: post the Teams link in the booking's Bitrix chat (the guest and the owner are in it).\n// If the chat cannot be used, the owner gets a Bitrix notification with the link to send on.\nasync function shareSlotLink(S) {\n  const ps = S.ps, when = S.p.clientTimeLabel;\n  let posted = false;\n  if (ps.chatId > 0) {\n    const r = await bxWrite('im.message.add', { DIALOG_ID: 'chat' + ps.chatId,\n      MESSAGE: 'Microsoft Teams link for this meeting (' + when + '):\\n' + S.teamsLink }, 'Teams link posted in the booking chat');\n    posted = !!(r && !r.error);\n  } else log('No chat found on the booking.');\n  if (!posted && ps.ownerId > 0)\n    await bxWrite('im.notify.personal.add', { USER_ID: ps.ownerId,\n      MESSAGE: 'A Teams meeting was created for your booking with ' + (ps.guestName || 'a guest') + ' (' + when + '): ' + S.teamsLink +\n        '. It could not be posted in the booking chat, please send the link to the guest.' }, 'owner notified with the Teams link');\n}\n\n// Read the deal or SPA item, save the meeting time on it, decide the organizer. Returns true to stop.\nasync function readRecord(kind, S) {\n  const DEAL_KEYS = ['ID', 'TITLE', 'STAGE_ID', 'CATEGORY_ID', 'SOURCE_ID', 'ASSIGNED_BY_ID', 'CONTACT_ID', 'DATE_CREATE',\n    'UF_CRM_APPOINTMENT_DATE', 'UF_CRM_APPOINTMENT_TIME', 'UF_CRM_APPOINTMENT_TEXT', 'UF_CRM_SUPPORT_SERVICE', 'UF_CRM_SERVICE_TEXT',\n    'UF_CRM_APP_MEETING_AT', 'UF_CRM_ATTENDEE_USERS', 'MOVED_BY_ID'];\n  let SRC, REC, EXTRA;\n  if (kind === 'deal') {\n    const q = HOOK.query || {}, b = HOOK.body || {};\n    const id = first(q.id || q.dealId || b['document_id[2]'] || b.id).replace(/^DEAL_/, '');\n    const d = (await bx('crm.deal.get', { id }, r => ({ result: pickKeys(r.result, DEAL_KEYS) }))).result || {};\n    if (!d.ID) throw new Error('Deal not found: ' + id);\n    REC = { ...d, ENTITY_TYPE_ID: 2, LINK_FIELD: 'ufCrm_TEAMS_LINK', CAL_BINDING: 'D_' + d.ID, OUTLOOK_TAG: 'Deal ID: ' };\n    SRC = { query: q, body: b, source: 'deal' };\n  } else {\n    const q = Object.assign({}, HOOK.query || {});\n    const etid = Number(first(q.entityTypeId));\n    const SUFFIXES = ['_APPOINTMENT_DATE', '_APPOINTMENT_TIME', '_APPOINTMENT_TEXT', '_SERVICE_TEXT', 'OnbSessionAt', 'MzdMeetingAt', '_TEAMS_LINK'];\n    const item = ((await bx('crm.item.get', { entityTypeId: etid, id: Number(first(q.id)) }, r => {\n      const it = (r.result || {}).item || {};\n      return { result: { item: Object.fromEntries(Object.entries(it).filter(([k]) => ['id', 'title', 'contactId', 'parentId2', 'companyId', 'assignedById', 'movedBy'].includes(k) || SUFFIXES.some(s => k.endsWith(s)))) } };\n    })).result || {}).item || {};\n    if (!etid || !item.id) throw new Error('SPA item not found (entityTypeId ' + etid + ')');\n    let contactId = Number(item.contactId || 0);\n    if (!contactId && Number(item.parentId2) > 0)\n      contactId = Number(((await bx('crm.deal.get', { id: Number(item.parentId2) }, r => ({ result: pickKeys(r.result, ['CONTACT_ID']) }))).result || {}).CONTACT_ID || 0);\n    if (!contactId && Number(item.companyId) > 0) {\n      const cs = (await bx('crm.company.contact.items.get', { id: Number(item.companyId) }, r => r)).result || [];\n      contactId = Number(((cs.find(c => c.IS_PRIMARY === 'Y') || cs[0]) || {}).CONTACT_ID || 0);\n    }\n    if (!item.contactId && contactId) await bxWrite('crm.item.update', { entityTypeId: etid, id: Number(item.id), fields: { contactId } }, 'client contact copied to the SPA item');\n    const contact = contactId ? ((await bx('crm.contact.get', { id: contactId }, r => ({ result: pickKeys(r.result, ['ID', 'EMAIL', 'PHONE']) }))).result || {}) : {};\n    const keyOf = suffix => Object.keys(item).find(k => k.endsWith(suffix)) || '';\n    const val = suffix => { const k = keyOf(suffix); return k ? item[k] : null; };\n    const timeKey = keyOf('_APPOINTMENT_TIME');\n    const timeItems = (await bx('crm.item.fields', { entityTypeId: etid }, r => ({ items: (((r.result || {}).fields || {})[timeKey] || {}).items || [] }))).items || [];\n    const dm = String(val('_APPOINTMENT_DATE') || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n    if (dm) q.date = Number(dm[2]) + '/' + Number(dm[3]) + '/' + dm[1];\n    const timeItem = timeItems.find(i => String(i.ID) === first(item[timeKey]));\n    if (timeItem) q.time = String(timeItem.VALUE).trim();\n    if (!mailsIn(first(q.email))[0]) q.email = mailsIn(((contact.EMAIL || [])[0] || {}).VALUE)[0] || '';\n    if (!q.Account) q.Account = item.title || 'Company';\n    q.id = String(item.id);\n    SRC = { query: q, body: {}, source: 'spa' };\n    REC = { ID: String(item.id), ENTITY_TYPE_ID: etid, ASSIGNED_BY_ID: String(item.assignedById || ''), MOVED_BY_ID: String(item.movedBy || ''), CONTACT_ID: String(contactId || ''),\n      TITLE: item.title || '', COMPANY_ID: String(item.companyId || ''), UF_CRM_APPOINTMENT_DATE: val('_APPOINTMENT_DATE'), UF_CRM_APPOINTMENT_TIME: val('_APPOINTMENT_TIME'),\n      UF_CRM_APPOINTMENT_TEXT: val('_APPOINTMENT_TEXT'), UF_CRM_SERVICE_TEXT: val('_SERVICE_TEXT'), SESSION_AT: val('OnbSessionAt'),\n      UF_CRM_APP_MEETING_AT: val('MzdMeetingAt'), LINK_FIELD: keyOf('_TEAMS_LINK'),\n      CAL_BINDING: 'T' + etid.toString(16) + '_' + item.id, OUTLOOK_TAG: 'SPA ' + etid + ' item ID: ' };\n    EXTRA = { form: [], contact, timeField: [] };\n  }\n  const userPick = r => ({ result: (r.result || []).map(u => pickKeys(u, ['ID', 'EMAIL', 'TIME_ZONE', 'NAME', 'LAST_NAME', 'ACTIVE'])) });\n  const RESP_USERS = (await bx('user.get', { ID: String(REC.ASSIGNED_BY_ID || '0') }, userPick)).result || [];\n  const isOnb = kind === 'spa' && Number(REC.ENTITY_TYPE_ID) === ONBOARDING_SPA;\n  const TZ_USERS = isOnb ? RESP_USERS.map(u => ({ ...u, TIME_ZONE: ONBOARDING_ZONE })) : RESP_USERS;\n  if (!EXTRA) {\n    const d = REC, cmd = {};\n    const ids = [].concat(d.UF_CRM_ATTENDEE_USERS || []).map(Number).filter(n => n > 0);\n    cmd.form = 'crm.activity.list?' + ['filter[OWNER_TYPE_ID]=2', 'filter[OWNER_ID]=' + Number(d.ID), 'filter[PROVIDER_ID]=CRM_WEBFORM', 'order[ID]=DESC', 'select[]=ID', 'select[]=PROVIDER_PARAMS'].join('&');\n    if (Number(d.CONTACT_ID) > 0) {\n      const now = Math.floor(NOW_MS / 1000);\n      cmd.contact = 'crm.contact.get?id=' + Number(d.CONTACT_ID);\n      cmd.nb = 'booking.v1.booking.list?' + ['filter[client][entities][0][code]=CONTACT', 'filter[client][entities][0][module]=crm', 'filter[client][entities][0][id]=' + Number(d.CONTACT_ID), 'filter[within][dateFrom]=' + (now - 2 * 86400), 'filter[within][dateTo]=' + (now + 400 * 86400), 'order[id]=DESC'].join('&');\n      cmd.nbx = 'booking.v1.booking.externalData.list?bookingId=$result[nb][booking][0][id]';\n      cmd.nbe0 = 'calendar.event.getbyid?id=$result[nbx][externalData][0][value]';\n      cmd.nbe1 = 'calendar.event.getbyid?id=$result[nbx][externalData][1][value]';\n      cmd.nbu0 = 'user.get?ID=$result[nbe0][OWNER_ID]';\n      cmd.nbu1 = 'user.get?ID=$result[nbe1][OWNER_ID]';\n      cmd.defOwner = 'user.get?ID=' + DEFAULT_BOOKING_OWNER;\n    }\n    cmd.timeField = 'crm.deal.userfield.list?filter[FIELD_NAME]=UF_CRM_APPOINTMENT_TIME';\n    if (ids.length) cmd.booking = 'calendar.resource.booking.list?' + ids.map(i => 'filter[resourceIdList][]=' + i).join('&');\n    const users = list => Array.isArray(list) ? list.map(u => pickKeys(u, ['ID', 'EMAIL', 'TIME_ZONE'])) : list;\n    EXTRA = await bx('batch', { halt: 0, cmd }, r => {\n      const x = (r.result || {}).result || {};\n      return { form: (x.form || []).slice(0, 1), contact: x.contact ? pickKeys(x.contact, ['PHONE', 'EMAIL']) : undefined,\n        nb: x.nb ? { booking: (x.nb.booking || []).slice(0, 1) } : undefined, nbx: x.nbx,\n        nbe0: x.nbe0 ? pickKeys(x.nbe0, ['ID', 'OWNER_ID']) : undefined, nbe1: x.nbe1 ? pickKeys(x.nbe1, ['ID', 'OWNER_ID']) : undefined,\n        nbu0: users(x.nbu0), nbu1: users(x.nbu1), defOwner: users(x.defOwner),\n        timeField: (x.timeField || []).map(f => ({ LIST: f.LIST })), booking: x.booking };\n    });\n  }\n  const p = parseAppointment(SRC, EXTRA, REC, TZ_USERS);\n  if (isOnb) {\n    let company = '';\n    if (Number(REC.COMPANY_ID) > 0) company = String(((await bx('crm.company.get', { id: Number(REC.COMPANY_ID) }, r => ({ result: pickKeys(r.result || {}, ['TITLE']) }))).result || {}).TITLE || '').trim();\n    if (!company) company = String(REC.TITLE || '').split('|').map(s => s.replace(/^\\s*deal\\s*/i, '').trim())\n      .filter(s => s && !/^REPLACE_WITH_INTERNAL_ACCOUNT_NAME$/i.test(s))[0] || 'Client';\n    p.subject = 'Company | ' + company + ' - Onboarding';\n  }\n  Object.assign(S, { rec: pickKeys(REC, ['ID', 'TITLE', 'ENTITY_TYPE_ID', 'ASSIGNED_BY_ID', 'LINK_FIELD', 'CAL_BINDING', 'OUTLOOK_TAG']), p,\n    tag: REC.OUTLOOK_TAG + p.dealId, entityType: kind === 'spa' ? 'dynamic_' + REC.ENTITY_TYPE_ID : 'deal',\n    recordLabel: (kind === 'spa' ? 'SPA ' + REC.ENTITY_TYPE_ID + ' item ' : 'deal ') + p.dealId + ' ' + (REC.TITLE || '') });\n  log('Meeting time: ' + (p.startLabel || 'none') + ' | client: ' + (p.customerEmail || 'none') + ' | guests: ' + (p.attendeeEmails || []).join(', '));\n  if (p.writeBack) {\n    const et = Number(REC.ENTITY_TYPE_ID);\n    let params;\n    if (et === 2) params = { id: String(p.dealId), fields: p.writeBack };\n    else {\n      const pre = { [ONBOARDING_SPA]: 'UF_CRM_SPA_A_', [OTHER_SPA]: 'UF_CRM_SPA_B_' }[et], f = {};\n      for (const [k, v] of Object.entries(p.writeBack)) if (pre && /^UF_CRM_(APPOINTMENT_DATE|APPOINTMENT_TIME|APPOINTMENT_TEXT|MZD_MEETING_AT)$/.test(k))\n        f[k.replace('UF_CRM_', pre)] = k === 'UF_CRM_APP_MEETING_AT' ? DateTime.fromISO(String(v)).setZone(PORTAL_ZONE).toFormat(\"yyyy-MM-dd'T'HH:mm:ss\") : v;\n      params = { entityTypeId: et, id: Number(REC.ID), fields: f, useOriginalUfNames: 'Y' };\n    }\n    await bxWrite(et === 2 ? 'crm.deal.update' : 'crm.item.update', params, 'meeting time fields saved on the record');\n  }\n  if (!p.readyToInvite) {\n    log('No invite: ' + p.skipReason);\n    await bxWrite('crm.timeline.comment.add', { fields: { ENTITY_ID: Number(p.dealId), ENTITY_TYPE: S.entityType,\n      COMMENT: 'Calendar invite NOT sent (automatic check): ' + p.skipReason + '. Fix the record and move it to the meeting stage again to send the invite.' } }, 'note: invite not sent');\n    if (isOnb && p.isPast) {\n      const mover = Number(REC.MOVED_BY_ID || 0), who = mover > 0 && !INTEGRATION_USERS.includes(mover) ? mover : Number(REC.ASSIGNED_BY_ID || 0);\n      if (who > 0) await bxWrite('im.notify.personal.add', { USER_ID: who, MESSAGE: 'No Teams meeting was created for the onboarding session of ' + (REC.TITLE || 'item ' + REC.ID) +\n        ': Appointment Date / Time (' + p.startLabel + ') is already in the past. Set the new Appointment Date and Appointment Time (UAE time), then move the card to Session scheduled again. ' +\n        'https://' + PORTAL + '/crm/type/' + ONBOARDING_SPA + '/details/' + REC.ID + '/' }, 'session time in the past: told the person who moved the card');\n    }\n    if (p.inputsMissing) {\n      const t = { ownerTypeId: Number(REC.ENTITY_TYPE_ID), ownerId: Number(p.dealId), deadline: NOW().plus({ hours: 4 }).toISO(),\n        title: 'Book the meeting manually: calendar invite not sent',\n        description: 'The automatic calendar invite was not sent because: ' + p.skipReason + '. Complete the missing details on the item and move it to the meeting stage again, or send the invite yourself.' };\n      if (/^\\d+$/.test(String(p.responsibleUserIdFromDeal || ''))) t.responsibleId = Number(p.responsibleUserIdFromDeal);\n      await bxWrite('crm.activity.todo.add', t, 'to-do: book the meeting manually');\n    }\n    return true;\n  }\n  // Organizer: CRM-form booking -> website organizer; otherwise the person who moved the record to the\n  // meeting stage, else the responsible person; the fallback organizer when that person has no usable @example.com mailbox.\n  const u = RESP_USERS.find(x => String(x.ID) === String(REC.ASSIGNED_BY_ID)) || RESP_USERS[0] || {};\n  const respEmail = String(u.EMAIL || '').trim().toLowerCase();\n  if (isOnb) S.org = chooseFor(ONBOARDING_ORGANIZER, 'Onboarding session: onboarding organizer ()');\n  else if (kind !== 'spa' && (p.usedNewBooking === true || (String(REC.SOURCE_ID || '') === 'WEBSITE_FORM' && !DEMO_STAGES.includes(String(REC.STAGE_ID || '')))))\n    S.org = chooseFor(WEBSITE_ORGANIZER, 'CRM form booking: website organizer');\n  else {\n    const moverId = Number(REC.MOVED_BY_ID || 0);\n    let moverEmail = '';\n    if (moverId > 0 && String(moverId) !== String(REC.ASSIGNED_BY_ID) && !INTEGRATION_USERS.includes(moverId)) {\n      const mu = ((await bx('user.get', { ID: String(moverId) }, userPick)).result || [])[0] || {};\n      if (mu.ACTIVE !== false) moverEmail = String(mu.EMAIL || '').trim().toLowerCase();\n    }\n    S.org = moverEmail ? chooseFor(moverEmail, 'moved to the meeting stage by user ' + moverId)\n      : chooseFor(respEmail, (kind === 'spa' ? 'SPA item' : 'deal') + ' responsible person');\n  }\n  return false;\n}\nfunction chooseFor(wanted, rule) {\n  wanted = String(wanted || '').trim().toLowerCase();\n  if (!USE_ORGANIZER_CALENDARS) return { organizerEmail: '', organizerWanted: wanted, organizerRule: rule, useOrganizerCalendar: false, organizerFallbackReason: 'organizer calendars switched off' };\n  let reason = '';\n  if (!wanted) reason = 'no email found';\n  else if (!COMPANY_MAIL_DOMAIN.test(wanted)) reason = wanted + ' is not a @example.com email';\n  else if (!ORGANIZERS.includes(wanted)) reason = wanted + ' is not in the Company organizers group (Microsoft 365)';\n  return { organizerEmail: reason ? FALLBACK_ORGANIZER : wanted, organizerWanted: wanted, organizerRule: rule + (reason ? ' -> fallback organizer' : ''),\n    useOrganizerCalendar: true, organizerFallbackReason: reason };\n}\n\n// Save the Teams link and put the meeting in Bitrix (calendar entry, or a to-do for Outlook-synced owners).\nasync function finishInBitrix(S) {\n  const p = S.p, rec = S.rec, et = Number(rec.ENTITY_TYPE_ID), recId = Number(p.dealId);\n  await bxWrite('crm.item.update', { entityTypeId: et, id: recId, fields: { [rec.LINK_FIELD]: S.teamsLink } }, 'Teams link saved on the record');\n  const ownerId = Number(p.bookingOwnerId || rec.ASSIGNED_BY_ID || 0);\n  if (!ownerId) { log('No responsible person: Bitrix calendar not updated.'); return; }\n  const user = ((await bx('user.get', { ID: ownerId }, r => ({ result: (r.result || []).map(u => pickKeys(u, ['ID'])) }))).result || []).find(u => Number(u.ID) === ownerId);\n  if (!user) { log('Responsible person ' + ownerId + ' not found: Bitrix calendar not updated.'); return; }\n  const cmd = {};\n  (p.internalAttendees || []).slice(0, 10).forEach((e, i) => { cmd['u' + i] = 'user.get?FILTER[EMAIL]=' + encodeURIComponent(e); });\n  const found = Object.keys(cmd).length ? await bx('batch', { halt: 0, cmd }, r => Object.fromEntries(Object.entries((r.result || {}).result || {})\n    .map(([k, list]) => [k, [].concat(list || []).map(u => pickKeys(u, ['ID', 'ACTIVE']))]))) : {};\n  const attendeeIds = [ownerId];\n  for (const list of Object.values(found || {})) for (const u of [].concat(list || [])) { const id = Number(u && u.ID); if (id > 0 && u.ACTIVE !== false && !attendeeIds.includes(id)) attendeeIds.push(id); }\n  const ids = attendeeIds.filter(id => id === ownerId || !OUTLOOK_SYNCED_USERS.includes(id));\n  const description = [S.tag, 'Teams meeting: ' + S.teamsLink, p.customerEmail ? 'Client: ' + p.customerEmail : '',\n    p.clientTimeLabel ? 'Client time: ' + p.clientTimeLabel : '', p.ownerTimeLabel ? 'Owner time: ' + p.ownerTimeLabel : ''].filter(Boolean).join('\\n');\n  // The booking's own calendar entry is removed once the invite exists; the booking stays.\n  const bookingEventId = String((p.bookingInfo && p.bookingInfo.eventId) || '');\n  if (/^\\d+$/.test(bookingEventId)) await bxWrite('calendar.event.delete', { id: Number(bookingEventId) }, 'booking calendar entry removed (the Outlook invite replaces it)');\n  const startIso = p.startOffsetIso || p.startIso;\n  // When a person's Bitrix calendar is their Office 365 one, a Bitrix entry would show as a 2nd copy in Outlook: to-do instead.\n  const oneEntryForOwner = SLOT_COPY_USERS.includes(ownerId) && String(S.mailbox || '').toLowerCase() === ONBOARDING_ORGANIZER && Number(rec.ENTITY_TYPE_ID) === ONBOARDING_SPA;\n  if (OUTLOOK_SYNCED_USERS.includes(ownerId) || oneEntryForOwner) {\n    const mine = (await bx('crm.activity.list', { filter: { OWNER_TYPE_ID: et, OWNER_ID: recId, PROVIDER_ID: 'CRM_TODO', COMPLETED: 'N' }, select: ['ID', 'DESCRIPTION', 'DEADLINE'] },\n      r => ({ todo: (r.result || []).filter(a => String(a.DESCRIPTION || '').includes(S.tag) && String(a.DESCRIPTION || '').includes('Teams meeting')).map(a => pickKeys(a, ['ID', 'DEADLINE']))[0] || null }))).todo;\n    if (!mine) await bxWrite('crm.activity.todo.add', { ownerTypeId: et, ownerId: recId, deadline: startIso, title: p.subject, description, responsibleId: ownerId, pingOffsets: [15] }, 'to-do for the responsible person (their Outlook already shows the meeting)');\n    else if (Math.abs(Date.parse(mine.DEADLINE) - Date.parse(startIso)) > 60000) await bxWrite('crm.activity.todo.updateDeadline', { ownerTypeId: et, ownerId: recId, id: Number(mine.ID), value: startIso }, 'to-do moved to the new time');\n    else log('To-do already up to date.');\n    return;\n  }\n  const norm = v => String(v || '').replace(/&amp;/g, '&').replace(/&quot;/g, '\"').replace(/&#0?39;/g, \"'\").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\\s+/g, ' ').trim();\n  const ev = (await bx('calendar.event.get', { type: 'user', ownerId, from: NOW().minus({ days: 365 }).toISODate(), to: NOW().plus({ days: 365 }).toISODate() },\n    r => ({ ev: (r.result || []).filter(e => (Array.isArray(e.UF_CRM_CAL_EVENT) ? e.UF_CRM_CAL_EVENT.map(String) : []).includes(rec.CAL_BINDING) &&\n      String(e.OWNER_ID || '') === String(ownerId) && String(e.ID || '') !== bookingEventId).map(e => pickKeys(e, ['ID', 'NAME', 'DATE_FROM', 'TZ_FROM']))[0] || null }))).ev;\n  const zone = p.clientStartOffsetIso ? p.clientTimeZone : p.timeZone;\n  const fields = { type: 'user', ownerId, name: p.subject, from: p.clientStartOffsetIso || p.startOffsetIso, to: p.clientEndOffsetIso || p.endOffsetIso,\n    skip_time: 'N', timezone_from: zone, timezone_to: zone, description, location: 'Microsoft Teams', accessibility: 'busy', importance: 'normal',\n    private_event: 'N', is_meeting: 'Y', attendees: ids, host: ownerId, meeting: { notify: true, reinvite: false, allow_invite: false, hide_guests: false },\n    crm_fields: [rec.CAL_BINDING] };\n  if (!ev) { await bxWrite('calendar.event.add', { ...fields, auto_detect_section: 'Y', remind: [{ type: 'min', count: 15 }] }, 'meeting added to the Bitrix calendar'); return; }\n  // DATE_FROM_TS_UTC is shifted by the portal server's offset, so the local time and its zone are used.\n  const evStart = DateTime.fromFormat(String(ev.DATE_FROM || ''), 'MM/dd/yyyy hh:mm:ss a', { zone: ev.TZ_FROM || PORTAL_ZONE, locale: 'en' }).toMillis();\n  if (Math.abs(evStart - Date.parse(p.startIso)) <= 5 * 60 * 1000 && norm(ev.NAME) === norm(p.subject)) log('Bitrix calendar entry already up to date.');\n  else await bxWrite('calendar.event.update', { ...fields, id: Number(ev.ID) }, 'Bitrix calendar entry updated');\n}\n\n// ============================================================================================\n// CALENDAR ENTRY ADDED: Open Slots booked from a deal, or a personal booking link\n// ============================================================================================\nasync function calendarEntry() {\n  const body = HOOK.body || {};\n  const eventId = String((body.data && body.data.id) ?? body['data[id]'] ?? '');\n  const domain = String((body.auth && body.auth.domain) ?? body['auth[domain]'] ?? '');\n  if (String(body.event || '') !== 'ONCALENDARENTRYADD' || domain !== PORTAL || !/^\\d+$/.test(eventId)) { log('Ignored: not a Company calendar entry.'); return {}; }\n  const ev = (await bx('calendar.event.getbyid', { id: eventId }, r => ({ result: Object.assign(pickKeys(r.result || {},\n    ['ID', 'PARENT_ID', 'OWNER_ID', 'CREATED_BY', 'MEETING_HOST', 'NAME', 'DESCRIPTION', 'DATE_FROM', 'DATE_TO', 'TZ_FROM', 'DATE_CREATE', 'DATE_CREATE_ISO', 'EVENT_TYPE', 'DELETED', 'ATTENDEE_LIST']),\n    { CHAT_ID: Number(((r.result || {}).MEETING || {}).CHAT_ID || 0) }) }))).result || {};\n  const zoneOf = ev.TZ_FROM || PORTAL_ZONE;\n  const parse = v => DateTime.fromFormat(String(v ?? ''), 'MM/dd/yyyy hh:mm:ss a', { zone: zoneOf, locale: 'en' });\n  const st = parse(ev.DATE_FROM), en = parse(ev.DATE_TO), type = String(ev.EVENT_TYPE ?? '');\n  log('Calendar entry ' + eventId + ', type ' + (type || 'none') + ', at ' + (st.isValid ? st.toFormat('d LLL yyyy HH:mm') + ' ' + zoneOf : '?'));\n  if (ev.DELETED === 'Y' || !st.isValid || !en.isValid || en <= st) { log('Ignored: deleted or no valid time.'); return {}; }\n\n  if (type === '#shared#') { // personal booking link: Teams meeting by the slot owner, no CRM change\n    if (String(ev.ID) !== String(ev.PARENT_ID)) { log('Ignored: guest copy of a personal booking.'); return {}; }\n    // The booker (an external calendar-sharing guest, or a colleague) hosts the main copy; the link owner is an attendee.\n    const hostId = Number(ev.MEETING_HOST || ev.CREATED_BY || ev.OWNER_ID);\n    const attIds = [...new Set([].concat(ev.ATTENDEE_LIST || []).map(a => Number(a && (a.id ?? a.ID))).filter(id => id > 0))];\n    const users = (await bx('user.get', { ID: attIds }, r => ({ result: (r.result || []).map(u => pickKeys(u, ['ID', 'EMAIL', 'NAME', 'LAST_NAME', 'USER_TYPE'])) }))).result || [];\n    const owner = users.find(u => Number(u.ID) !== hostId && u.USER_TYPE === 'employee');\n    if (!owner) { log('Ignored: no employee found as the owner of this booking link.'); return {}; }\n    const ownerId = Number(owner.ID), ownerEmail = String(owner.EMAIL || '').toLowerCase();\n    const guests = users.filter(u => Number(u.ID) === hostId);\n    const guestEmails = [...new Set([...guests.flatMap(u => mailsIn(u.EMAIL)), ...mailsIn(ev.DESCRIPTION), ...mailsIn(ev.NAME)])].filter(e => e !== ownerEmail);\n    const guestName = guests.map(u => [u.NAME, u.LAST_NAME].filter(Boolean).join(' ')).filter(Boolean)[0] || String(ev.NAME || '').replace(/^Meeting:\\s*/i, '');\n    log('Personal booking for ' + (ownerEmail || 'user ' + ownerId) + ', guest ' + (guestName || '?') + ' ' + (guestEmails.join(', ') || '(no email)'));\n    const ownerEntryId = String(([].concat(ev.ATTENDEE_LIST || []).find(a => Number(a && (a.id ?? a.ID)) === ownerId) || {}).entryId || '');\n    return meeting('slot', { eventId, ownerEntryId, name: String(ev.NAME || ''), ownerId, ownerEmail, guestEmails, guestName, startIso: st.toUTC().toISO(), endIso: en.toUTC().toISO(), zone: CLIENT_ZONE, chatId: Number(ev.CHAT_ID || 0) });\n  }\n  if (type === '#booking#') { log('Ignored: Booking module entries are handled by the \"booking created\" event.'); return {}; }\n  if (type !== '#shared_crm#') { log('Ignored: not a client booking.'); return {}; }\n\n  // Open Slots link sent from a deal: find the deal through its calendar-sharing activity.\n  // DATE_CREATE is in the portal's server time, not the event's zone: use the ISO copy, which carries its offset.\n  const created = ev.DATE_CREATE_ISO ? DateTime.fromISO(String(ev.DATE_CREATE_ISO)) : parse(ev.DATE_CREATE);\n  const match = !ev.NAME || !created.isValid ? null : (await bx('crm.activity.list', { order: { ID: 'DESC' }, filter: { PROVIDER_ID: 'CRM_CALENDAR_SHARING' }, select: ['*', 'BINDINGS'], start: 0 },\n    r => ({ m: (r.result || []).filter(a => {\n      if (Number(a.OWNER_TYPE_ID) !== 2 || !/^\\d+$/.test(String(a.OWNER_ID ?? '')) || !/^\\d+$/.test(String(a.RESPONSIBLE_ID ?? ''))) return false;\n      if (a.SETTINGS?.CANCELED_BY_MANAGER || a.SETTINGS?.CANCELED_BY_CLIENT) return false;\n      if (String(a.SETTINGS?.CALENDAR_EVENT_NAME ?? '') !== String(ev.NAME)) return false;\n      if (a.CALENDAR_EVENT_ID && String(a.CALENDAR_EVENT_ID) !== String(ev.PARENT_ID ?? '')) return false;\n      const s = DateTime.fromISO(String(a.END_TIME ?? '')), c = DateTime.fromISO(String(a.CREATED ?? ''));\n      return s.isValid && c.isValid && Math.abs(s.toMillis() - st.toMillis()) <= 60000 && Math.abs(c.toMillis() - created.toMillis()) <= 120000;\n    }).map(a => ({ dealId: String(a.OWNER_ID), respId: String(a.RESPONSIBLE_ID) })) }))).m;\n  if (!match || match.length !== 1 || String(ev.OWNER_ID) !== match[0].respId) { log('No single deal linked to this booking: nothing changed.'); return {}; }\n  const res = await slotToDemo(match[0].dealId, match[0].respId, 'open-slots', st.setZone(zoneOf));\n  if (res.moved) await saveBooking({ mainId: ev.PARENT_ID, ownerCopyId: ev.ID, kind: 'deal', dealId: match[0].dealId, ownerId: match[0].respId,\n    chatId: ev.CHAT_ID, startIso: st.toUTC().toISO(), endIso: en.toUTC().toISO(), status: 'active' }, 'booking kept for cancel and move');\n  return { deal: res.deal };\n}\n\n// ============================================================================================\n// CALENDAR ENTRY CHANGED OR DELETED: a booking with a Teams meeting was cancelled or moved\n// ============================================================================================\n// Bitrix sends these for every calendar entry; only entries kept in the bookings table go further.\nasync function calendarChange() {\n  const body = HOOK.body || {};\n  const deleted = String(body.event || '') === 'ONCALENDARENTRYDELETE';\n  const id = String((body.data && body.data.id) ?? body['data[id]'] ?? '');\n  const domain = String((body.auth && body.auth.domain) ?? body['auth[domain]'] ?? '');\n  if (domain !== PORTAL || !/^\\d+$/.test(id)) { log('Ignored: not a Company calendar entry.'); return {}; }\n  const row = await findBooking(id);\n  if (!row.mainId) { log('Calendar entry ' + id + (deleted ? ' deleted' : ' changed') + ': not a booking with a Teams meeting, ignored.'); return {}; }\n  const label = row.kind === 'deal' ? 'Open Slots booking of deal ' + row.dealId : 'personal booking ' + row.mainId;\n  if (row.status === 'cancelled') { log(label + ' was already cancelled: nothing to do.'); return { record: label }; }\n  if (deleted) { log('Calendar entry ' + id + ' was deleted: ' + label + ' cancelled.'); return cancelBooking(row, label); }\n  const ev = (await bx('calendar.event.getbyid', { id: Number(id) }, r => ({ result: r.result ? Object.assign(pickKeys(r.result, ['ID', 'DATE_FROM', 'DATE_TO', 'TZ_FROM', 'DELETED']),\n    { ATT: [].concat(r.result.ATTENDEE_LIST || []).map(a => ({ id: Number(a && a.id), status: String((a && a.status) || '') })) }) : null }))).result;\n  if (!ev || ev.DELETED === 'Y') { log('Calendar entry ' + id + ' is gone: ' + label + ' cancelled.'); return cancelBooking(row, label); }\n  if ((ev.ATT || []).some(a => a.status === 'N')) { log('The booking was declined in Bitrix: ' + label + ' cancelled.'); return cancelBooking(row, label); }\n  const zoneOf = ev.TZ_FROM || PORTAL_ZONE;\n  const parse = v => DateTime.fromFormat(String(v ?? ''), 'MM/dd/yyyy hh:mm:ss a', { zone: zoneOf, locale: 'en' });\n  const st = parse(ev.DATE_FROM), en = parse(ev.DATE_TO);\n  if (!st.isValid || !en.isValid || en <= st) { log('No valid time on calendar entry ' + id + ': nothing changed.'); return { record: label }; }\n  if (Math.abs(st.toMillis() - Date.parse(row.startIso)) <= 60000 && Math.abs(en.toMillis() - Date.parse(row.endIso)) <= 60000) {\n    log(label + ' changed, but not its time: nothing to do.'); return { record: label };\n  }\n  log(label + ' moved to ' + st.setZone(CLIENT_ZONE).toFormat('ccc d LLL yyyy, h:mm a') + ' (UAE time).');\n  return moveBooking(row, label, st, en);\n}\n\n// The Teams meeting of a booking. Personal bookings keep its mailbox and ID; for a deal the Demo\n// robot made it, so it is looked up in the organizer and IT calendars around the booked time.\nasync function bookingTeams(row) {\n  if (row.kind === 'slot') return row.graphEventId ? [{ mb: row.mailbox || 'it', id: row.graphEventId }] : [];\n  const deal = (await bx('crm.deal.get', { id: row.dealId }, r => ({ result: pickKeys(r.result || {}, ['ID', 'ASSIGNED_BY_ID', 'UF_CRM_APPOINTMENT_DATE', 'UF_CRM_TEAMS_LINK']) }))).result || {};\n  row.deal = deal;\n  const resp = deal.ASSIGNED_BY_ID ? (((await bx('user.get', { ID: deal.ASSIGNED_BY_ID }, r => ({ result: (r.result || []).map(u => pickKeys(u, ['EMAIL'])) }))).result || [])[0] || {}) : {};\n  const respOrg = chooseFor(resp.EMAIL, 'deal responsible person');\n  const boxes = [...new Set([respOrg.useOrganizerCalendar ? respOrg.organizerEmail : '', chooseFor(WEBSITE_ORGANIZER, 'website').organizerEmail, 'it'].filter(Boolean))];\n  const at = DateTime.fromISO(row.startIso), tag = new RegExp('Deal ID:\\\\s*' + row.dealId + '(?!\\\\d)');\n  const found = [];\n  for (const mb of boxes) {\n    const url = mbBase(mb) + '/calendarView?startDateTime=' + encodeURIComponent(at.minus({ hours: 2 }).toUTC().toISO()) + '&endDateTime=' +\n      encodeURIComponent(at.plus({ hours: 2 }).toUTC().toISO()) + '&$top=50&$select=subject,body,bodyPreview,start,isOrganizer';\n    const r = await graph(mb, 'GET', url, null, x => ok(x) ? { list: (x.body.value || []).filter(e => tag.test(String((e.body && e.body.content) || e.bodyPreview || '')) && e.isOrganizer !== false)\n      .map(e => ({ id: e.id, subject: e.subject || '' })) } : { error: errText(x) });\n    if (r.error) { log('Could not read ' + (mb === 'it' ? 'the IT calendar' : mb + \"'s calendar\") + ' (' + r.error + ').'); continue; }\n    found.push(...r.list.map(e => ({ mb, id: e.id, subject: e.subject })));\n  }\n  return found;\n}\n\n// The workflow's own Bitrix calendar entry for a deal meeting (made after the Teams meeting).\nasync function dealCalendarEntries(row) {\n  const at = DateTime.fromISO(row.startIso);\n  return (await bx('calendar.event.get', { type: 'user', ownerId: Number(row.ownerId), from: at.minus({ days: 1 }).toISODate(), to: at.plus({ days: 1 }).toISODate() },\n    r => ({ list: (r.result || []).filter(e => (Array.isArray(e.UF_CRM_CAL_EVENT) ? e.UF_CRM_CAL_EVENT.map(String) : []).includes('D_' + row.dealId) &&\n      ![row.mainId, row.ownerCopyId].includes(String(e.ID)) && String(e.OWNER_ID) === String(row.ownerId) &&\n      Math.abs(DateTime.fromFormat(String(e.DATE_FROM || ''), 'MM/dd/yyyy hh:mm:ss a', { zone: e.TZ_FROM || PORTAL_ZONE, locale: 'en' }).toMillis() - at.toMillis()) <= 5 * 60000)\n      .map(e => ({ ID: String(e.ID), TZ_FROM: e.TZ_FROM || PORTAL_ZONE })) }))).list || [];\n}\n\nasync function cancelBooking(row, label) {\n  const meetings = await bookingTeams(row);\n  if (!meetings.length) log('No Teams meeting found for this booking.');\n  for (const t of meetings) {\n    const where = t.mb === 'it' ? 'the IT mailbox' : t.mb + \"'s calendar\";\n    // Cancel sends the guests a cancellation; a meeting without guests cannot be cancelled, so it is deleted.\n    let r = await graphWrite(t.mb, 'POST', mbBase(t.mb) + '/events/' + encodeURIComponent(t.id) + '/cancel', { comment: 'This meeting was cancelled because the booking was cancelled.' });\n    if (!ok(r) && Number(r.statusCode) !== 404) r = await graphWrite(t.mb, 'DELETE', mbBase(t.mb) + '/events/' + encodeURIComponent(t.id), null);\n    if (ok(r) || Number(r.statusCode) === 404) log('Teams meeting cancelled in ' + where + '.');\n    else throw new Error('Teams meeting was not cancelled in ' + where + ': ' + errText(r));\n  }\n  if (row.kind === 'deal') {\n    for (const e of await dealCalendarEntries(row)) await bxWrite('calendar.event.delete', { id: Number(e.ID) }, 'Bitrix calendar entry of the meeting removed');\n    const d = row.deal || {}, at = DateTime.fromISO(row.startIso);\n    const sameDate = String(d.UF_CRM_APPOINTMENT_DATE || '').slice(0, 10) === at.setZone(PORTAL_ZONE).toFormat('yyyy-MM-dd') || String(d.UF_CRM_APPOINTMENT_DATE || '').slice(0, 10) === at.setZone(CLIENT_ZONE).toFormat('yyyy-MM-dd');\n    if (sameDate) await bxWrite('crm.deal.update', { id: row.dealId, fields: { UF_CRM_APPOINTMENT_DATE: '', UF_CRM_APPOINTMENT_TIME: '', UF_CRM_EMAIL_CHOICE: [], UF_CRM_TEAMS_LINK: '', UF_CRM_APP_MEETING_AT: '' } },\n      'appointment date, time and Teams link cleared on the deal');\n    else log('The deal has another appointment date now: its fields were left as they are.');\n    await bxWrite('crm.timeline.comment.add', { fields: { ENTITY_ID: Number(row.dealId), ENTITY_TYPE: 'deal',\n      COMMENT: 'The client cancelled the Open Slots booking for ' + at.setZone(CLIENT_ZONE).toFormat('ccc d LLL yyyy, h:mm a') + ' (UAE time). ' +\n        (meetings.length ? 'The Teams meeting was cancelled. ' : '') + 'The deal stage was not changed.' } }, 'note on the deal: booking cancelled');\n  }\n  await saveBooking(Object.assign({}, row, { status: 'cancelled' }), 'booking marked cancelled');\n  return { record: label, cancelled: true };\n}\n\nasync function moveBooking(row, label, st, en) {\n  const zone = CLIENT_ZONE, fmt = \"yyyy-LL-dd'T'HH:mm:ss\";\n  const newLabel = st.setZone(zone).toFormat('ccc d LLL yyyy, h:mm a');\n  const relabel = s => /UAE time|Asia\\/Dubai/.test(s) ? s.replace(/[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d{1,2}:\\d{2} [AP]M/, newLabel) : s;\n  const meetings = await bookingTeams(row);\n  if (!meetings.length) log('No Teams meeting found for this booking.');\n  for (const t of meetings) {\n    const patch = { start: { dateTime: st.setZone(zone).toFormat(fmt), timeZone: zone }, end: { dateTime: en.setZone(zone).toFormat(fmt), timeZone: zone } };\n    if (t.subject && relabel(t.subject) !== t.subject) patch.subject = relabel(t.subject);\n    const r = await graphWrite(t.mb, 'PATCH', mbBase(t.mb) + '/events/' + encodeURIComponent(t.id), patch);\n    if (!ok(r)) throw new Error('Teams meeting was not moved: ' + errText(r));\n    log('Teams meeting moved in ' + (t.mb === 'it' ? 'the IT mailbox' : t.mb + \"'s calendar\") + '.');\n  }\n  if (row.kind === 'slot' && Number(row.chatId) > 0 && meetings.length)\n    await bxWrite('im.message.add', { DIALOG_ID: 'chat' + row.chatId, MESSAGE: 'The meeting was moved to ' + newLabel + ' (UAE time). The Teams link stays the same:\\n' + row.teamsLink }, 'new time posted in the booking chat');\n  if (row.kind === 'deal') {\n    for (const e of await dealCalendarEntries(row)) await bxWrite('calendar.event.update', { id: Number(e.ID), type: 'user', ownerId: Number(row.ownerId),\n      from: st.setZone(e.TZ_FROM).toISO({ suppressMilliseconds: true }), to: en.setZone(e.TZ_FROM).toISO({ suppressMilliseconds: true }), timezone_from: e.TZ_FROM, timezone_to: e.TZ_FROM }, 'Bitrix calendar entry of the meeting moved');\n    const fields = await appointmentFields(row.ownerId, st);\n    if (Object.keys(fields).length) await bxWrite('crm.deal.update', { id: row.dealId, fields }, 'new appointment date and time saved on the deal');\n    await bxWrite('crm.timeline.comment.add', { fields: { ENTITY_ID: Number(row.dealId), ENTITY_TYPE: 'deal',\n      COMMENT: 'The Open Slots booking was moved to ' + newLabel + ' (UAE time).' + (meetings.length ? ' The Teams meeting was moved too.' : '') } }, 'note on the deal: booking moved');\n  }\n  await saveBooking(Object.assign({}, row, { startIso: st.toUTC().toISO(), endIso: en.toUTC().toISO() }), 'booking time updated');\n  return { record: label, moved: true };\n}\n\n\n// ============================================================================================\n// PERSONAL BOOKING FORM: personal booking forms -> client's item + one Teams meeting\n// ============================================================================================\nasync function personalFormBooking(b, ext, cfg) {\n  const from = Number((((b.datePeriod || {}).from) || {}).timestamp || 0), to = Number((((b.datePeriod || {}).to) || {}).timestamp || 0);\n  if (!from || !to) { log('Booking has no time: nothing changed.'); return {}; }\n  const st = DateTime.fromSeconds(from).setZone(CLIENT_ZONE), en = DateTime.fromSeconds(to).setZone(CLIENT_ZONE);\n  log('Booking ' + b.id + ' on ' + cfg.name + \"'s form for \" + st.toFormat('ccc d LLL yyyy, h:mm a') + ' (UAE time)');\n  // Client contact: the form links the booking to the contact with a \"Booking\" activity (tested); else the booking's links.\n  let contactId = Number(((await bx('crm.activity.list', { filter: { PROVIDER_ID: 'CRM_BOOKING', ASSOCIATED_ENTITY_ID: Number(b.id), OWNER_TYPE_ID: 3 }, select: ['ID', 'OWNER_ID'] },\n    r => ({ c: Number(((r.result || [])[0] || {}).OWNER_ID || 0) }))).c) || 0);\n  if (!contactId) contactId = Number((ext.find(x => x.moduleId === 'crm' && x.entityTypeId === 'CONTACT') || {}).value || 0);\n  const contact = contactId ? ((await bx('crm.contact.get', { id: contactId }, r => ({ result: pickKeys(r.result || {}, ['ID', 'NAME', 'LAST_NAME', 'EMAIL', 'PHONE', 'COMMENTS', 'COMPANY_ID']) }))).result || {}) : {};\n  const email = mailsIn(((contact.EMAIL || [])[0] || {}).VALUE)[0] || '';\n  const guestName = [contact.NAME, contact.LAST_NAME].filter(Boolean).join(' ').trim();\n  log('Client: ' + (guestName || '?') + ' ' + (email || '(no email)') + (contactId ? ' (contact ' + contactId + ')' : ' (no contact linked)'));\n  // The booking's calendar entry in the person's Bitrix calendar (cancel / move of it follows the Teams meeting).\n  let eventId = String((ext.find(x => /calendar/i.test(String(x.moduleId || '')) || /EVENT/i.test(String(x.entityTypeId || ''))) || {}).value || '');\n  let evName = '';\n  if (!/^\\d+$/.test(eventId)) {\n    const evs = (await bx('calendar.event.get', { type: 'user', ownerId: cfg.userId, from: st.minus({ days: 1 }).toISODate(), to: st.plus({ days: 1 }).toISODate() },\n      r => ({ list: (r.result || []).filter(e => String(e.EVENT_TYPE || '') === '#booking#' && Math.abs(DateTime.fromFormat(String(e.DATE_FROM || ''), 'MM/dd/yyyy hh:mm:ss a', { zone: e.TZ_FROM || PORTAL_ZONE, locale: 'en' }).toMillis() - st.toMillis()) <= 60000)\n        .map(e => ({ ID: String(e.ID), NAME: String(e.NAME || '') })) }))).list || [];\n    eventId = (evs[0] || {}).ID || ''; evName = (evs[0] || {}).NAME || '';\n  }\n  if (/^\\d+$/.test(eventId) && !evName) evName = String(((await bx('calendar.event.getbyid', { id: Number(eventId) }, r => ({ result: pickKeys(r.result || {}, ['NAME']) }))).result || {}).NAME || '');\n  if (!/^\\d+$/.test(eventId)) eventId = 'booking-' + b.id;\n  // The client's open item in the person's pipeline: by contact, else by the contact's company.\n  const pick = r => ({ list: (((r.result || {}).items) || []).map(i => pickKeys(i, ['id', 'title', 'companyId', 'assignedById', 'stageId'])) });\n  let item = null;\n  // Open item only (stage filter by semantics is not allowed on SPA items, so closed stages are skipped here).\n  const openItem = l => (l || []).find(x => !/:(SUCCESS|FAIL)$/.test(String(x.stageId))) || null;\n  if (contactId) item = openItem((await bx('crm.item.list', { entityTypeId: ONBOARDING_SPA, filter: { categoryId: cfg.category, contactId }, order: { id: 'DESC' }, select: ['id', 'title', 'companyId', 'assignedById', 'stageId'] }, pick)).list);\n  if (!item && Number(contact.COMPANY_ID) > 0) item = openItem((await bx('crm.item.list', { entityTypeId: ONBOARDING_SPA, filter: { categoryId: cfg.category, companyId: Number(contact.COMPANY_ID) }, order: { id: 'DESC' }, select: ['id', 'title', 'companyId', 'assignedById', 'stageId'] }, pick)).list);\n  let company = '';\n  const companyId = Number((item && item.companyId) || contact.COMPANY_ID || 0);\n  if (companyId > 0) company = String(((await bx('crm.company.get', { id: companyId }, r => ({ result: pickKeys(r.result || {}, ['TITLE']) }))).result || {}).TITLE || '').trim();\n  if (!company && item) company = String(item.title || '').split('|').map(s => s.replace(/^\\s*deal\\s*/i, '').trim()).filter(s => s && !/^REPLACE_WITH_INTERNAL_ACCOUNT_NAME$/i.test(s))[0] || '';\n  if (!company) company = guestName || 'Client';\n  log(item ? cfg.pipeline + ' item ' + item.id + ' (' + item.title + ')' : 'No open ' + cfg.pipeline + ' item found for this client.');\n  return meeting('slot', { eventId, ownerEntryId: eventId, name: evName, ownerId: cfg.userId, ownerEmail: cfg.email, guestEmails: email ? [email] : [], guestName,\n    startIso: st.toUTC().toISO(), endIso: en.toUTC().toISO(), zone: CLIENT_ZONE, chatId: 0,\n    form: { cfg, bookingId: b.id, itemId: item ? Number(item.id) : 0, itemTitle: item ? item.title : '', contactId, email, comment: String(contact.COMMENTS || '').trim(),\n      subject: 'Company | ' + company + ' - ' + cfg.subject } });\n}\n\nasync function personalFormFinish(S) {\n  const f = S.ps.form, cfg = f.cfg, st = DateTime.fromISO(S.ps.startIso).setZone(CLIENT_ZONE);\n  const when = st.toFormat('ccc d LLL yyyy, h:mm a') + ' (UAE time)';\n  const invited = f.email ? 'The Teams invitation was sent from ' + cfg.email + ' to ' + f.email + '.' : 'The client gave no email, so only ' + cfg.name + ' is on the Teams meeting: please send the link to the client.';\n  if (f.itemId) {\n    const fields = { UF_CRM_SPA_A_APPOINTMENT_DATE: st.toFormat('yyyy-MM-dd'), UF_CRM_SPA_A_TEAMS_LINK: S.teamsLink };\n    const norm = s => { const m = String(s ?? '').trim().toUpperCase().match(/^(\\d{1,2}):(\\d{2})\\s*(AM|PM)?$/); if (!m) return ''; let h = Number(m[1]); if (m[3]) h = h % 12 + (m[3] === 'PM' ? 12 : 0); return String(h).padStart(2, '0') + ':' + m[2]; };\n    const timeId = (await bx('crm.item.fields', { entityTypeId: ONBOARDING_SPA }, r => { const x = ((r.result || {}).fields || {}); const k = Object.keys(x).find(n => /_APPOINTMENT_TIME$/.test(n)) || '';\n      return { id: Number((((x[k] || {}).items) || []).find(o => norm(o.VALUE) === st.toFormat('HH:mm')) ? (((x[k] || {}).items) || []).find(o => norm(o.VALUE) === st.toFormat('HH:mm')).ID : 0) }; })).id;\n    if (timeId > 0) fields.UF_CRM_SPA_A_APPOINTMENT_TIME = timeId; else log('Booked time ' + st.toFormat('HH:mm') + ' is not in the Appointment Time list: time not saved.');\n    fields.UF_CRM_SPA_A_MZD_MEETING_AT = st.setZone(PORTAL_ZONE).toFormat(\"yyyy-MM-dd'T'HH:mm:ss\");\n    await bxWrite('crm.item.update', { entityTypeId: ONBOARDING_SPA, id: f.itemId, fields, useOriginalUfNames: 'Y' }, 'booked date, time and Teams link saved on the ' + cfg.pipeline + ' item');\n    await bxWrite('crm.timeline.comment.add', { fields: { ENTITY_ID: f.itemId, ENTITY_TYPE: 'dynamic_' + ONBOARDING_SPA,\n      COMMENT: 'The client booked a meeting on ' + cfg.name + \"'s booking form for \" + when + '. ' + invited + '\\nMicrosoft Teams: ' + S.teamsLink +\n        (f.comment ? '\\nClient note: ' + f.comment : '') } }, 'note on the item: booking');\n  } else if (f.contactId) {\n    await bxWrite('crm.activity.todo.add', { ownerTypeId: 3, ownerId: f.contactId, deadline: NOW().plus({ hours: 4 }).toISO(), responsibleId: cfg.userId,\n      title: 'Booking on your form: link it to the ' + cfg.pipeline + ' item',\n      description: 'The client booked ' + when + ' on your booking form, but no open ' + cfg.pipeline + ' item was found for this contact. ' + invited +\n        ' Teams: ' + S.teamsLink + (f.comment ? '. Client note: ' + f.comment : '') }, 'to-do on the contact: no item found');\n  }\n  await bxWrite('im.notify.personal.add', { USER_ID: cfg.userId, MESSAGE: 'New booking on your booking form: ' + (S.ps.guestName || f.email || 'a client') + ', ' + when + '. ' + invited +\n    (f.itemId ? ' https://' + PORTAL + '/crm/type/' + ONBOARDING_SPA + '/details/' + f.itemId + '/' : ' No open ' + cfg.pipeline + ' item was found: see the to-do on the contact.') }, 'person told about the booking');\n}\n\n// ============================================================================================\n// BOOKING CREATED (Booking module)\n// ============================================================================================\nasync function bookingCreated() {\n  const body = HOOK.body || {};\n  const id = Number((body.data && (body.data.ID ?? body.data.id)) ?? body['data[ID]'] ?? body['data[id]'] ?? 0);\n  const domain = String((body.auth && body.auth.domain) ?? body['auth[domain]'] ?? '');\n  if (String(body.event || '').toUpperCase() !== 'ONBOOKINGADD' || domain !== PORTAL || !(id > 0)) { log('Ignored: not a Company booking.'); return {}; }\n  const b = (await bx('booking.v1.booking.get', { id }, r => ({ booking: pickKeys((r.result || {}).booking || {}, ['id', 'name', 'resourceIds', 'datePeriod']) }))).booking || {};\n  if (!b.id) { log('Booking ' + id + ' not found.'); return {}; }\n  if (/^BLOCKED/i.test(String(b.name || ''))) { log('Ignored: same-day blocker made by this workflow.'); return {}; }\n  log('Booking ' + id + ' (' + (b.name || 'no name') + ')');\n  if (!DRY) await pause(8, 'Bitrix links the booking to its deal a few seconds after it is made');\n  const ext = (await bx('booking.v1.booking.externalData.list', { bookingId: id }, r => ({ list: (((r.result || {}).externalData) || [])\n    .map(x => pickKeys(x, ['moduleId', 'entityTypeId', 'value'])) }))).list || [];\n  const dealId = ext.filter(x => x.moduleId === 'crm' && x.entityTypeId === 'DEAL' && /^\\d+$/.test(String(x.value))).map(x => String(x.value))[0] || '';\n  const pf = (b.resourceIds || []).map(r => PERSONAL_FORMS[Number(r)]).find(Boolean);\n  if (pf) return personalFormBooking(b, ext, pf);\n  if (!dealId) { log('No deal linked to this booking: nothing changed.'); return {}; }\n  const from = Number((((b.datePeriod || {}).from) || {}).timestamp || 0);\n  return slotToDemo(dealId, '', 'booking-module', from ? DateTime.fromSeconds(from).setZone(CLIENT_ZONE) : null);\n}\n\n// A booked slot moves its deal to Demo (the Demo robot then makes the meeting).\nasync function slotToDemo(dealId, respId, source, start) {\n  log('Booking belongs to deal ' + dealId + ' (' + source + ')');\n  const deal = (await bx('crm.deal.get', { id: dealId }, r => ({ result: pickKeys(r.result, ['ID', 'CATEGORY_ID', 'ASSIGNED_BY_ID', 'UF_CRM_APPOINTMENT_DATE', 'UF_CRM_APPOINTMENT_TIME']) }))).result;\n  if (!deal || !deal.ID) { log('Deal not found.'); return { deal: dealId }; }\n  const filled = v => Array.isArray(v) ? v.some(x => x !== null && x !== undefined && String(x).trim() !== '') : v !== null && v !== undefined && String(v).trim() !== '';\n  if (filled(deal.UF_CRM_APPOINTMENT_DATE) && filled(deal.UF_CRM_APPOINTMENT_TIME)) { log('Appointment date and time already filled: deal left as it is.'); return { deal: dealId }; }\n  if (Number(deal.CATEGORY_ID) !== 0 || !/^\\d+$/.test(String(deal.ASSIGNED_BY_ID ?? '')) || (source !== 'booking-module' && String(deal.ASSIGNED_BY_ID) !== respId)) {\n    log('Deal is not in pipeline 0 or the slot owner is not the deal owner: nothing changed.'); return { deal: dealId };\n  }\n  const hasDemo = (await bx('crm.status.list', { order: { SORT: 'ASC' }, filter: { ENTITY_ID: 'DEAL_STAGE' } }, r => ({ ok: (r.result || []).some(s => s.STATUS_ID === DEMO_STAGE) }))).ok;\n  if (!hasDemo) { log('Demo stage not found.'); return { deal: dealId }; }\n  // The Demo robot fires as soon as the stage changes and reads the date and time then,\n  // so they are saved in the same update that moves the deal.\n  const fields = { STAGE_ID: DEMO_STAGE };\n  if (source === 'open-slots' && start) Object.assign(fields, await appointmentFields(respId, start));\n  const r = await bxWrite('crm.deal.update', { id: dealId, fields }, Object.keys(fields).length > 1 ? 'deal moved to Demo with the booked date, time and attendee' : 'deal moved to Demo');\n  return { deal: dealId, moved: !(r && r.error) };\n}\n\n// The deal's Appointment Date, Appointment Time (a list) and attendee (the slot owner) for a booked time.\nasync function appointmentFields(respId, start) {\n  const resp = ((await bx('user.get', { ID: respId }, r => ({ result: (r.result || []).map(u => pickKeys(u, ['EMAIL'])) }))).result || [])[0] || {};\n  const t = start.toFormat('HH:mm');\n  const norm = s => { const m = String(s ?? '').trim().toUpperCase().match(/^(\\d{1,2}):(\\d{2})\\s*(AM|PM)?$/); if (!m) return ''; let h = Number(m[1]); if (m[3]) h = h % 12 + (m[3] === 'PM' ? 12 : 0); return String(h).padStart(2, '0') + ':' + m[2]; };\n  const email = String(resp.EMAIL || '').trim().toLowerCase();\n  const f = await bx('crm.deal.fields', {}, r => {\n    const x = r.result || {}, a = x.UF_CRM_APPOINTMENT_TIME || {}, b = x.UF_CRM_EMAIL_CHOICE || {};\n    return { valid: a.type === 'enumeration' && a.isMultiple === false && b.type === 'enumeration' && b.isMultiple === true,\n      timeId: Number(((a.items || []).find(o => norm(o.VALUE) === t) || {}).ID || 0),\n      emailId: Number(((b.items || []).find(o => String(o.VALUE ?? '').trim().toLowerCase() === email) || {}).ID || 0) };\n  });\n  if (!(f.valid && f.timeId > 0)) { log('Booked time ' + t + ' is not in the Appointment Time list: date and time not saved.'); return {}; }\n  const fields = { UF_CRM_APPOINTMENT_DATE: start.toFormat('yyyy-MM-dd'), UF_CRM_APPOINTMENT_TIME: f.timeId };\n  if (f.emailId > 0) fields.UF_CRM_EMAIL_CHOICE = [f.emailId];\n  return fields;\n}\n\n// ============================================================================================\n// WEBSITE FORM: preferred meeting time -> deal (website sends UAE time; saved in the owner's zone)\n// ============================================================================================\nasync function websiteForm() {\n  const reqId = first((HOOK.query || {}).deal || (HOOK.body || {})['document_id[2]']).replace(/^DEAL_/, '');\n  const deal = (await bx('crm.deal.get', { id: reqId }, r => ({ result: pickKeys(r.result, ['ID', 'CONTACT_ID', 'ASSIGNED_BY_ID', 'SOURCE_ID', 'DATE_CREATE', 'UF_CRM_APPOINTMENT_DATE']) }))).result || {};\n  const contact = (await bx('crm.contact.get', { id: String(deal.CONTACT_ID || '0') }, r => ({ result: pickKeys(r.result, ['UF_CRM_APP_WEB_MEETING_TIME']) }))).result || {};\n  const user = ((await bx('user.get', { ID: String(deal.ASSIGNED_BY_ID || '0') }, r => ({ result: (r.result || []).map(u => pickKeys(u, ['TIME_ZONE'])) }))).result || [])[0] || null;\n  const raw = String(contact.UF_CRM_APP_WEB_MEETING_TIME || '').trim();\n  const dealId = String(deal.ID || '');\n  const reasons = [];\n  if (!dealId) reasons.push('deal not found');\n  if (deal.SOURCE_ID !== 'WEBSITE_FORM') reasons.push('deal source is not the website form');\n  const created = DateTime.fromISO(String(deal.DATE_CREATE || ''));\n  if (!created.isValid || NOW().diff(created, 'hours').hours > 2) reasons.push('deal is older than 2 hours');\n  if (!raw) reasons.push('no preferred meeting time on the contact');\n  if (deal.UF_CRM_APPOINTMENT_DATE) reasons.push('deal already has an appointment date');\n  let copy = false, comment = '', f = null;\n  if (raw && dealId) {\n    const uae = DateTime.fromISO(raw.slice(0, 19), { zone: CLIENT_ZONE });\n    let zone = String((user && user.TIME_ZONE) || '').trim();\n    if (!zone || !NOW().setZone(zone).isValid) zone = PORTAL_ZONE;\n    const loc = uae.setZone(zone);\n    const mins = loc.hour * 60 + loc.minute - 9 * 60;\n    const slotId = (mins >= 0 && mins <= 13 * 60 && mins % 30 === 0) ? String(TIME_OPTION_BASE_ID + 2 * (mins / 30)) : '';\n    const inPast = loc.toMillis() <= NOW_MS;\n    const uaeLabel = uae.toFormat('d LLL yyyy, h:mm a'), localLabel = loc.toFormat('d LLL yyyy, h:mm a');\n    copy = reasons.length === 0 && !inPast && uae.isValid;\n    if (copy) {\n      f = { UF_CRM_APPOINTMENT_DATE: loc.toFormat('yyyy-LL-dd'), UF_CRM_APPOINTMENT_TEXT: loc.toFormat('LL/dd/yyyy h:mm a') };\n      if (slotId) f.UF_CRM_APPOINTMENT_TIME = slotId;\n      comment = 'Website form preferred meeting time: ' + uaeLabel + ' UAE time = ' + localLabel + \" in the deal owner's time zone (\" + zone + '). Copied to Appointment Date' + (slotId ? ' and Appointment Time.' : '. Pick the Appointment Time slot (the requested time is not an exact 30-minute slot).') + ' No calendar invite is sent until the deal is moved to the meeting stage with the client email and meeting attendees.';\n    } else if (inPast && reasons.length === 0) {\n      comment = 'Website form preferred meeting time ' + uaeLabel + ' UAE time is already in the past, so it was not copied. Agree a new time with the client.';\n    }\n  }\n  if (copy) await bxWrite('crm.deal.update', { id: Number(dealId), fields: f }, 'preferred time copied to the deal');\n  if (comment) await bxWrite('crm.timeline.comment.add', { fields: { ENTITY_ID: Number(dealId), ENTITY_TYPE: 'deal', COMMENT: comment } }, 'comment on the deal');\n  if (!copy && !comment) log('Nothing to do: ' + (reasons.join('; ') || 'no change needed'));\n  return { deal: dealId };\n}\n\n// ============================================================================================\n// SAME-DAY BLOCK: fill every free gap of TODAY (UAE date) on every booking resource\n// with a \"BLOCKED - same day (auto)\" booking, so the public form shows the next working day first.\n// Each blocker's calendar entry is deleted (the booking still blocks the slot).\n// Only gaps not yet booked are filled, so the hourly run also re-blocks a slot freed by a cancellation.\n// ============================================================================================\nasync function sameDayBlock() {\n  const ZONE = CLIENT_ZONE, NAME = 'BLOCKED - same day (auto)';\n  const WEEKDAY = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };\n  const day = NOW().setZone(ZONE).toISODate();\n  const nowTs = Math.ceil(NOW_MS / 1000 / 300) * 300;\n  const out = { day, resources: 0, added: [], deletedEvents: [], errors: [] };\n  let resources = [];\n  for (let start = 0; ; start += 50) {\n    const page = (await bx('booking.v1.resource.list', { start }, r => ({ ids: ((r.result && (r.result.resource || r.result)) || []).map(x => ({ id: x.id })) }))).ids || [];\n    resources = resources.concat(page);\n    if (page.length < 50) break;\n  }\n  out.resources = resources.length;\n  if (!resources.length) { log('No booking resources.'); return out; }\n  const windows = {};\n  for (let i = 0; i < resources.length; i += 50) {\n    const cmd = {};\n    for (const res of resources.slice(i, i + 50)) cmd['r' + res.id] = 'booking.v1.resource.slots.list?resourceId=' + res.id;\n    const results = await bx('batch', { halt: 0, cmd }, r => Object.fromEntries(Object.entries((r.result && r.result.result) || {})\n      .map(([k, v]) => [k, ((v && v.slots) || []).map(s => pickKeys(s, ['timezone', 'weekDays', 'from', 'to']))])));\n    for (const [k, slots] of Object.entries(results || {})) {\n      const rid = Number(k.slice(1));\n      for (const s of (Array.isArray(slots) ? slots : [])) {\n        const d = DateTime.fromISO(day, { zone: s.timezone || ZONE }).startOf('day');\n        if (!(s.weekDays || []).includes(WEEKDAY[d.weekday])) continue;\n        const from = Math.max(Math.floor(d.plus({ minutes: Number(s.from) }).toSeconds()), nowTs);\n        const to = Math.floor(d.plus({ minutes: Number(s.to) }).toSeconds());\n        if (to > from) (windows[rid] = windows[rid] || []).push([from, to]);\n      }\n    }\n  }\n  const rids = Object.keys(windows).map(Number);\n  if (!rids.length) { log('Nothing left to block today.'); return out; }\n  const minFrom = Math.min(...rids.flatMap(r => windows[r].map(w => w[0])));\n  const maxTo = Math.max(...rids.flatMap(r => windows[r].map(w => w[1])));\n  const slimBooking = b => ({ id: b.id, name: b.name, resourceIds: b.resourceIds, from: Number(b.datePeriod.from.timestamp), to: Number(b.datePeriod.to.timestamp) });\n  async function listBookings() {\n    let all = [];\n    for (let start = 0; ; start += 50) {\n      const page = (await bx('booking.v1.booking.list', { filter: { within: { dateFrom: minFrom - 86400, dateTo: maxTo + 86400 } }, start },\n        r => ({ list: ((r.result && r.result.booking) || []).map(slimBooking) }))).list || [];\n      all = all.concat(page);\n      if (page.length < 50) break;\n    }\n    return all;\n  }\n  const bookings = await listBookings();\n  for (const rid of rids) {\n    for (const [wFrom, wTo] of windows[rid]) {\n      const busy = bookings.filter(b => (b.resourceIds || []).map(Number).includes(rid)).map(b => [b.from, b.to])\n        .filter(([f, t]) => t > wFrom && f < wTo).sort((a, b) => a[0] - b[0]);\n      const gaps = [];\n      let cur = wFrom;\n      for (const [f, t] of busy) { if (f > cur) gaps.push([cur, f]); cur = Math.max(cur, t); }\n      if (cur < wTo) gaps.push([cur, wTo]);\n      for (const [from, to] of gaps.filter(g => g[1] - g[0] >= 300)) {\n        const label = DateTime.fromSeconds(from).setZone(ZONE).toFormat('HH:mm') + '-' + DateTime.fromSeconds(to).setZone(ZONE).toFormat('HH:mm');\n        const r = await bxWrite('booking.v1.booking.add', { fields: { resourceIds: [rid], name: NAME, description: 'Auto same-day block (n8n). Do not edit.',\n          datePeriod: { from: { timestamp: from, timezone: ZONE }, to: { timestamp: to, timezone: ZONE } } } }, 'blocker on resource ' + rid + ' ' + label);\n        if (r && r.error) out.errors.push({ resourceId: rid, label, error: String(r.error_description || r.error).slice(0, 200) });\n        else out.added.push({ resourceId: rid, label });\n      }\n    }\n  }\n  // Remove the calendar entries of all of today's blockers (new and from earlier runs).\n  const blockerIds = DRY ? bookings.filter(b => /^BLOCKED/i.test(b.name || '')).map(b => Number(b.id))\n    : (await listBookings()).filter(b => /^BLOCKED/i.test(b.name || '')).map(b => Number(b.id)).filter(Boolean);\n  const eventIds = [];\n  for (let i = 0; i < blockerIds.length; i += 50) {\n    const cmd = {};\n    for (const id of blockerIds.slice(i, i + 50)) cmd['b' + id] = 'booking.v1.booking.externalData.list?bookingId=' + id;\n    const ids = await bx('batch', { halt: 0, cmd }, r => ({ ids: Object.values((r.result && r.result.result) || {})\n      .flatMap(v => ((v && v.externalData) || []).filter(e => e.entityTypeId === 'EVENT').map(e => Number(e.value))) }));\n    eventIds.push(...(ids.ids || []));\n  }\n  for (let i = 0; i < eventIds.length; i += 50) {\n    const cmd = {};\n    for (const id of eventIds.slice(i, i + 50)) cmd['e' + id] = 'calendar.event.delete?id=' + id;\n    if (DRY) { log('TEST MODE, not written: delete ' + Object.keys(cmd).length + ' blocker calendar entries'); continue; }\n    const res = await bx('batch', { halt: 0, cmd }, r => ({ done: Object.entries((r.result && r.result.result) || {}).filter(([, v]) => v === true).map(([k]) => Number(k.slice(1))) }));\n    out.deletedEvents.push(...(res.done || []));\n  }\n  log('Same-day block for ' + day + ': ' + out.added.length + ' blockers ' + (DRY ? 'would be added' : 'added') + ', ' + out.deletedEvents.length + ' calendar entries removed' + (out.errors.length ? ', ' + out.errors.length + ' errors' : '') + '.');\n  return out;\n}\n"
+      },
+      "id": "2cfafa9f-3c96-4387-89a5-ff3bfbc836e7",
+      "name": "Next step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "1 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "c5361a6c-e70b-4c50-a06c-6eddd9b55892",
+      "name": "Every hour at :01",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "req-needed",
+              "leftValue": "={{ !!$json.req }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "77705dd6-a04e-49a7-92c8-dddc2c110eb1",
+      "name": "More to do?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Company | Meetings & bookings (all-in-one)\n**Left: what starts a run** (only the events needed)\n- Deal / SPA robot at the meeting stage -> Teams meeting + link + Bitrix calendar\n- Calendar entry added -> Open Slots booked from a deal (deal to Demo) or personal booking link (Teams meeting by the slot owner)\n- Calendar entry changed or deleted -> a booking with a Teams meeting was moved or cancelled: the Teams meeting is moved or cancelled too (bookings are kept in the n8n data table *Company booking meetings*)\n- Booking created (Booking module) -> deal to Demo\n- Website form robot -> preferred time copied to the deal\n- Every hour -> same-day slots blocked\n\n**Loop:** *Next step* decides the next request -> *Route* sends it to its own node (**Bitrix**, **Microsoft organizer**, **Microsoft IT**, **Wait** when Bitrix asks to slow down, or the **Bookings table** find / save) -> the answer goes back to *Next step*. Every request is one run of those nodes, so each can be opened in the execution. *Done* holds the final summary.\n\nOrganizers: SPA -> onboarding organizer; website booking -> website organizer; deal at Demo -> responsible person; personal link -> slot owner.",
+        "height": 596,
+        "width": 560,
+        "color": 7
+      },
+      "id": "c1142f37-6cbc-444d-9ec1-c5dcaf232e5b",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.req.to }}",
+                    "rightValue": "bitrix",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bitrix"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.req.to }}",
+                    "rightValue": "app",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Microsoft organizer"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.req.to }}",
+                    "rightValue": "it",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Microsoft IT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.req.to }}",
+                    "rightValue": "wait",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Wait"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.req.to }}",
+                    "rightValue": "find",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bookings table find"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.req.to }}",
+                    "rightValue": "save",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bookings table save"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b71fa3d8-9f82-4a64-9c7a-681ccd09763a",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        800,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($('Bitrix webhook (settings)').params.url).replace(/[^/]*$/, '') + $json.req.method + '.json' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req.params || {}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "269929dd-3dcb-4870-86ae-361f2064c705",
+      "name": "Bitrix",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2976,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.req.seconds }}"
+      },
+      "id": "4f339dc9-4374-46f2-886e-1b90bd16b4ac",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1536,
+        640
+      ],
+      "webhookId": "08b67373-29da-422f-9254-40c95faaa4d4"
+    },
+    {
+      "parameters": {},
+      "id": "162b88ab-43db-4768-a7eb-acb110fc8ba0",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        560,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_BOOKING_WEBHOOK_PATH",
+        "options": {
+          "noResponseBody": true
+        }
+      },
+      "id": "9bcdf038-602a-4280-a097-898ea9e6433c",
+      "name": "Receive Booking Created",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        608
+      ],
+      "webhookId": "d788ed7f-338a-403f-be64-4e2b192ec49f"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_BOOKINGS_DATA_TABLE_ID",
+          "cachedResultName": "Company booking meetings"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "mainId",
+              "keyValue": "={{ $json.req.id }}"
+            },
+            {
+              "keyName": "ownerCopyId",
+              "keyValue": "={{ $json.req.id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "d0f0f9b7-4bda-4461-9e30-a76b4cfc0731",
+      "name": "Bookings table (find)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        640
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_BOOKINGS_DATA_TABLE_ID",
+          "cachedResultName": "Company booking meetings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "mainId",
+              "keyValue": "={{ $json.req.row.mainId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "mainId": "={{ $json.req.row.mainId }}",
+            "ownerCopyId": "={{ $json.req.row.ownerCopyId }}",
+            "kind": "={{ $json.req.row.kind }}",
+            "dealId": "={{ $json.req.row.dealId }}",
+            "ownerId": "={{ $json.req.row.ownerId }}",
+            "chatId": "={{ $json.req.row.chatId }}",
+            "mailbox": "={{ $json.req.row.mailbox }}",
+            "graphEventId": "={{ $json.req.row.graphEventId }}",
+            "teamsLink": "={{ $json.req.row.teamsLink }}",
+            "startIso": "={{ $json.req.row.startIso }}",
+            "endIso": "={{ $json.req.row.endIso }}",
+            "status": "={{ $json.req.row.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "mainId",
+              "displayName": "mainId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerCopyId",
+              "displayName": "ownerCopyId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dealId",
+              "displayName": "dealId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerId",
+              "displayName": "ownerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mailbox",
+              "displayName": "mailbox",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "graphEventId",
+              "displayName": "graphEventId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamsLink",
+              "displayName": "teamsLink",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "startIso",
+              "displayName": "startIso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "endIso",
+              "displayName": "endIso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "828756db-8ff9-441a-a5f1-406df67ac234",
+      "name": "Bookings table (save)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1008,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "dataToSave": {
+          "values": [
+            {
+              "key": "trigger",
+              "value": "={{ $prevNode.name }}"
+            },
+            {
+              "key": "dealId",
+              "value": "={{ /Deal/.test($prevNode.name) ? String($json.query?.id || $json.query?.dealId || $json.query?.deal || $json.body?.['document_id[2]'] || $json.body?.id || '').replace('DEAL_', '') : '' }}"
+            },
+            {
+              "key": "spaItemId",
+              "value": "={{ $prevNode.name === 'Receive SPA Webhook' ? String($json.query?.id || '') : '' }}"
+            },
+            {
+              "key": "eventId",
+              "value": "={{ String($json.body?.event || '').toUpperCase().startsWith('ONCALENDAR') ? String($json.body?.['data[id]'] ?? $json.body?.data?.id ?? '') : '' }}"
+            },
+            {
+              "key": "bookingId",
+              "value": "={{ String($json.body?.event || '').toUpperCase() === 'ONBOOKINGADD' ? String($json.body?.['data[ID]'] ?? $json.body?.['data[id]'] ?? $json.body?.data?.ID ?? $json.body?.data?.id ?? '') : '' }}"
+            }
+          ]
+        }
+      },
+      "id": "384fc173-e7e9-420c-a601-2d2ad57f0690",
+      "name": "Tag IDs",
+      "type": "n8n-nodes-base.executionData",
+      "typeVersion": 1.1,
+      "position": [
+        192,
+        304
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Saves the IDs on the execution so runs can be filtered (Executions > Filters > Saved custom data)."
+    },
+    {
+      "parameters": {
+        "dataToSave": {
+          "values": [
+            {
+              "key": "dealId",
+              "value": "={{ String($json.deal || (String($json.record || '').match(/(?:^deal |of deal )(\\d+)/) || [])[1] || $execution.customData.get('dealId') || '') }}"
+            }
+          ]
+        }
+      },
+      "id": "8d5c6fb4-3495-46eb-b8e1-bfd5271ccfa2",
+      "name": "Tag result",
+      "type": "n8n-nodes-base.executionData",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        432
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Adds the deal found during the run (booking, Open Slots, cancel or move)."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "guard-needed",
+              "leftValue": "={{ ['Receive Deal Webhook','Receive SPA Webhook'].includes($execution.customData.get('trigger')) && String($json.query?.dryRun || '') !== '1' && !!($execution.customData.get('dealId') || $execution.customData.get('spaItemId')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "10954710-e755-4613-aeab-9b96fea759a5",
+      "name": "Deal or SPA call?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        192,
+        144
+      ],
+      "notes": "Only the Deal and SPA robots can fire twice for one record. Test calls (dryRun=1) skip the guard."
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_BOOKINGS_DATA_TABLE_ID",
+          "cachedResultName": "Company booking meetings"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "mainId",
+              "keyValue": "={{ 'claim-' + $execution.customData.get('trigger') + '-' + ($execution.customData.get('dealId') || $execution.customData.get('spaItemId')) }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "25255e70-db31-486e-b546-0da0cc26a80d",
+      "name": "Claim lookup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        144
+      ],
+      "alwaysOutputData": true,
+      "notes": "Looks for a claim row written by a run that started less than 30 seconds ago for the same record."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "claim-fresh",
+              "leftValue": "={{ $json.status === 'creating' && (Date.now() - Date.parse($json.startIso || '')) < 30000 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e3abb721-4c3d-4765-b515-f82920a13d8e",
+      "name": "Fresh claim?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        624,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_BOOKINGS_DATA_TABLE_ID",
+          "cachedResultName": "Company booking meetings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "mainId",
+              "keyValue": "={{ 'claim-' + $execution.customData.get('trigger') + '-' + ($execution.customData.get('dealId') || $execution.customData.get('spaItemId')) }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "mainId": "={{ 'claim-' + $execution.customData.get('trigger') + '-' + ($execution.customData.get('dealId') || $execution.customData.get('spaItemId')) }}",
+            "ownerCopyId": "",
+            "kind": "claim",
+            "dealId": "={{ $execution.customData.get('dealId') || $execution.customData.get('spaItemId') }}",
+            "ownerId": "",
+            "chatId": "",
+            "mailbox": "",
+            "graphEventId": "",
+            "teamsLink": "",
+            "startIso": "={{ new Date().toISOString() }}",
+            "endIso": "",
+            "status": "creating"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "mainId",
+              "displayName": "mainId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerCopyId",
+              "displayName": "ownerCopyId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dealId",
+              "displayName": "dealId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerId",
+              "displayName": "ownerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mailbox",
+              "displayName": "mailbox",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "graphEventId",
+              "displayName": "graphEventId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamsLink",
+              "displayName": "teamsLink",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "startIso",
+              "displayName": "startIso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "endIso",
+              "displayName": "endIso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "25b8998d-a7af-4ecb-9fac-aa7f50b3968d",
+      "name": "Claim save",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        848,
+        208
+      ],
+      "notes": "This run claims the record. A second call within 30 seconds stops at 'Fresh claim?'."
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { done: true, flow: 'duplicate', testMode: false, summary: ['Skipped: another run started the meeting for this record less than 30 seconds ago, so no second meeting is made.'] } }];"
+      },
+      "id": "c33a4c0a-095d-4eb6-b5d6-1cc87b38e6e3",
+      "name": "Duplicate call skipped",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        64
+      ],
+      "notes": "Ends a second call for the same record. The Done summary shows it."
+    }
+  ],
+  "connections": {
+    "Microsoft (organizer calendars)": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Microsoft (IT mailbox)": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next step": {
+      "main": [
+        [
+          {
+            "node": "More to do?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More to do?": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tag result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Microsoft (organizer calendars)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Microsoft (IT mailbox)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bookings table (find)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bookings table (save)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bitrix": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bookings table (find)": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bookings table (save)": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Deal Webhook": {
+      "main": [
+        [
+          {
+            "node": "Tag IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive SPA Webhook": {
+      "main": [
+        [
+          {
+            "node": "Tag IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Tag IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Booking Created": {
+      "main": [
+        [
+          {
+            "node": "Tag IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Website Form Deal": {
+      "main": [
+        [
+          {
+            "node": "Tag IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every hour at :01": {
+      "main": [
+        [
+          {
+            "node": "Tag IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag result": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag IDs": {
+      "main": [
+        [
+          {
+            "node": "Deal or SPA call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deal or SPA call?": {
+      "main": [
+        [
+          {
+            "node": "Claim lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim lookup": {
+      "main": [
+        [
+          {
+            "node": "Fresh claim?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fresh claim?": {
+      "main": [
+        [
+          {
+            "node": "Duplicate call skipped",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate call skipped": {
+      "main": [
+        [
+          {
+            "node": "Tag result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim save": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

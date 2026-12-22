@@ -1,6 +1,6 @@
 # n8n AI Workflow Templates
 
-Reusable n8n templates for AI automation, sentiment analysis, retrieval-augmented generation (RAG), and tool-using chat agents.
+Reusable n8n templates for AI automation, sentiment analysis, retrieval-augmented generation (RAG), tool-using chat agents, CRM chatbots, and booking automations.
 
 These workflows are intentionally published as **inactive templates**. Credential bindings, tenant IDs, email targets, webhook paths, vector collection names, document sources, and domain-specific prompts have been removed or replaced with `REPLACE_WITH_*` placeholders.
 
@@ -20,6 +20,11 @@ These workflows are intentionally published as **inactive templates**. Credentia
 | `google-drive-qdrant-ingestion.json` | Drive-triggered document ingestion into Qdrant | Google Drive, OpenAI, Qdrant |
 | `google-drive-qdrant-rag-agent.json` | Drive ingestion plus a chat agent that queries Qdrant | Google Drive, OpenAI, Qdrant |
 | `pinecone-rag-agent-sync.json` | Scheduled Drive sync, document splitting, Pinecone ingestion, and RAG chat | Google Drive, OpenAI, Pinecone, Google Sheets |
+| [`question-answering-agent/`](./templates/question-answering-agent) | Multi-workflow agent loop with allowlisted tools, a backup agent, an independent evidence review and run diagnostics | n8n Agents, OpenRouter, your backend |
+| [`customer-service-chatbot/`](./templates/customer-service-chatbot) | Bilingual (English, Arabic, Franco) CRM chatbot with approved-knowledge answers, reply checks, evidenced CRM memory and clean human handover, published as a preview build | Bitrix24 Open Channels, OpenRouter |
+| `crm-meetings-and-bookings-teams.json` | CRM meeting stages, booking forms and calendar bookings turned into Microsoft Teams meetings, kept in sync when moved or cancelled, with same-day slot blocking | Bitrix24, Microsoft Graph, n8n Data tables |
+| `backend-refresh-job-poller.json` | Queues a backend job and polls it with retry on transient errors | Your backend |
+| `google-sheet-signal-to-backend-snapshot.json` | Signed Sheet change signal, claim, full-grid read and snapshot publish, with scheduled reconciliation | Google Sheets API, your backend |
 
 ## Import and Configure
 
@@ -40,12 +45,20 @@ Use n8n's credential system rather than placing keys in node parameters.
 - **Pinecone**: Pinecone API credential and a configured index.
 - **Airtable**: Airtable Personal Access Token credential.
 - **Telegram**: Telegram bot credential for the waitlist template.
+- **OpenRouter**: OpenRouter API credential for the agent and chatbot models.
+- **Bearer / header auth**: Generic credentials for calls to your own backend and for authenticating inbound webhooks.
+- **Bitrix24**: Keep the inbound webhook URL out of shared exports; it acts as a secret.
+- **Microsoft 365**: Outlook OAuth2 for a shared mailbox and a generic OAuth2 app credential for organizer calendars (Graph `Calendars.ReadWrite`, `Mail.Send`), limited by an Exchange application access policy.
+- **n8n Agents**: the question-answering agent uses first-class n8n Agents; see its folder README.
 
 ## Template-specific setup and limitations
 
 - **Event RSVP manager:** Create a sheet with columns `Name`, `email`, and `response ` (the response column includes a trailing space), and configure the same sheet in all Sheets nodes. Send a JSON POST body with `Name`, `Email`, and `response` (`yes` or `no`). The threshold defaults to 50. The webhook responds on receipt, not after storage. Add authentication and an error workflow before use. Google Sheets does not provide an atomic duplicate check: concurrent submissions can create duplicates or miss or repeat threshold alerts. This is a demonstration, not a capacity guarantee.
 - **Restaurant waitlist bot:** Create a sheet with columns `Customer_Name`, `phone number`, `party size`, `status`, `chat_id`, and `Timestamp ` (the timestamp column includes a trailing space). Set the staff gate to the numeric user ID of a trusted staff member's **private** Telegram chat; group messages cannot pass the gate. Configure the bot, model, and sheet credentials. Staff and customer tools are separated, but model output and spreadsheet operations are not transactional; review authorization, tool behavior, consent, retention, and error handling before use. Avoid real customer data until tested.
 - **Email invitation classifier:** Replace the eligibility rules and reviewer address. It sends extracted email content to the configured AI provider and sends a classification to the reviewer. No browser acceptance action is included; review invitations manually. Model classifications can be wrong and prompt injection remains possible, so do not use them as authorization for automated actions.
+
+- **CRM meetings and bookings:** One Code node (`Next step`) decides every request and hands it to `Route`, which sends it through its own HTTP or Data table node and loops back, so every Bitrix24 and Microsoft call is visible in the execution. Add `?dryRun=1` to a webhook call to see the writes it would make. Fill in the settings block at the top of `Next step` (organizers, stages, SPA IDs, time zones, field codes) and create a data table with the columns used by `Bookings table (save)`. The webhooks have no authentication in this export; add a token check before activating.
+- **Question-answering agent and chatbot:** see the README in each folder.
 
 ## Security and Scope
 

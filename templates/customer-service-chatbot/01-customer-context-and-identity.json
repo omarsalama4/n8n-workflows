@@ -1,0 +1,369 @@
+{
+  "name": "Chatbot 01 · Customer context and identity",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ctx",
+              "type": "object"
+            },
+            {
+              "name": "op",
+              "type": "string"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "83f9e744-8017-4127-a25e-440c74dadc20",
+      "name": "01.01 · Main conversation only",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrix-base",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "f32bd100-089d-4286-a8f6-97440df1ed31",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"context\": \"\"},op)||!keys(a,({\"context\": \"\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+      },
+      "id": "fd05ce9c-8ea2-44cf-a685-c246e5d1087a",
+      "name": "01.01 · Check session and latest turn",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'imopenlines.dialog.get.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {DIALOG_ID:$json.ctx.dialog} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "6bdfa9ab-6304-4947-b114-870368718c79",
+      "name": "01.02 · Check Open Channel session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Unbound. Require the configured open line, participant, active session and verified operator."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst d=c.dialog_state;\nif(!d||d.dialog!==c.dialog||d.session!==c.session||d.sender!==c.sender||d.channel!=='REPLACE_WITH_OPEN_LINE_ID'||d.owner!=='bot'||d.owner_revision!==c.owner_revision||!d.active)return reject('unverified_dialog');\nconst phone=d.phone_verified===true&&typeof d.phone==='string'?d.phone.replace(/[ ()-]/g,''):'';\nreturn emit({...x,phone:/^\\+[1-9]\\d{7,14}$/.test(phone)?phone:null});"
+      },
+      "id": "7c7e7c3f-f40a-4cdf-8eaf-ccedb8ee9d35",
+      "name": "01.03 · Bind operator and channel phone",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'crm.duplicate.findbycomm.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {type:'PHONE',values:[$json.phone]} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "f8f3280f-f5f4-40de-8192-266fa12f2688",
+      "name": "01.04 · Resolve communication matches",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        896,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Only for authenticated E.164 phone. Contacts, companies and leads only."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'crm.deal.list.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {filter:{CONTACT_ID:$json.contact,COMPANY_ID:$json.company,CLOSED:'N'},select:['ID','CATEGORY_ID','COMPANY_ID','CONTACT_ID']} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "9f1de251-d0f6-4e62-9e51-39629a6833e5",
+      "name": "01.05 · Resolve linked deals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1120,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Requires validated unique relationship. Exclude automation and unrelated deals."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst hits=x.phone?(c.matches||[]).filter(h=>h.phone===x.phone):[];\nconst h=hits.length===1?hits[0]:null;\nconst verified=!!(h&&h.authorized===true&&h.sender===c.sender&&ref(h.company)&&h.company===c.dialog_state.company&&h.membership===true&&ref(h.contact)&&Array.isArray(h.permissions)&&Array.isArray(h.targets));\nconst scope=verified?{access:'verified',company:h.company,contact:h.contact,permissions:h.permissions||[],targets:(h.targets||[]).filter(t=>t.contact===h.contact&&t.company===h.company&&t.active===true&&[0,8,24].includes(t.category))}:{access:h?'recognized':hits.length?'ambiguous':'public',permissions:[],targets:[]};\nreturn emit({ctx:c,scope});"
+      },
+      "id": "01c811bf-6b44-45ae-892b-419a20968c37",
+      "name": "01.06 · Separate recognition from permission",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'crm.deal.get.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id:$json.scope.targets[0].id} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "a7b25465-24c1-4cf4-be49-1260ff348356",
+      "name": "01.07 · Approved business fields",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1568,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Only after single target and scope check. Project allowlisted fields."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const base = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim(); if (!/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/[1-9][0-9]*\\/[A-Za-z0-9_-]{8,128}\\/?$/.test(base)) throw new Error('Missing or invalid Company Bitrix webhook base URL'); return base.replace(/\\/?$/, '/') + 'im.dialog.messages.get.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {DIALOG_ID:$json.ctx.dialog,LIMIT:8} }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "d31c48cb-62ca-40d1-b12b-e895bf100f52",
+      "name": "01.08 · Current dialog history",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        0
+      ],
+      "notesInFlow": true,
+      "disabled": true,
+      "notes": "Restrict to current session and company."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst s=x.scope,history=(c.history||[]).filter(m=>m.session===c.session&&m.dialog===c.dialog&&m.sender_scope===c.sender&&m.company===s.company&&['customer','operator'].includes(m.role)&&str(m.text,2000)).slice(-8).map(({role,text})=>({role,text}));\nconst target=s.targets.length===1?s.targets[0]:null;\nif(c.history?.some(m=>m.session===c.session&&m.dialog===c.dialog&&m.sender_scope===c.sender&&m.event_key===c.event_key&&m.handled===true))return reject('already_handled');\nconst memory=target&&s.permissions.includes('memory_read')?{durable_context:target.durable_context?.slice(0,1200),recent_summary:target.recent_summary?.slice(0,800),pending_requests:Array.isArray(target.pending_requests)?target.pending_requests.filter(p=>p.company===s.company).slice(0,8):[]}:{};\nreturn result('success','scoped',{access:s.access,history,memory},[],'decide',{ctx:{...c,scope:s}});"
+      },
+      "id": "8258151b-20e5-4c6c-a819-189c6189e2f2",
+      "name": "01.09 · Minimize model context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "01.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "01.01 · Check session and latest turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.01 · Check session and latest turn": {
+      "main": [
+        [
+          {
+            "node": "01.02 · Check Open Channel session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.02 · Check Open Channel session": {
+      "main": [
+        [
+          {
+            "node": "01.03 · Bind operator and channel phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.03 · Bind operator and channel phone": {
+      "main": [
+        [
+          {
+            "node": "01.04 · Resolve communication matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.04 · Resolve communication matches": {
+      "main": [
+        [
+          {
+            "node": "01.05 · Resolve linked deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.05 · Resolve linked deals": {
+      "main": [
+        [
+          {
+            "node": "01.06 · Separate recognition from permission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.06 · Separate recognition from permission": {
+      "main": [
+        [
+          {
+            "node": "01.07 · Approved business fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.07 · Approved business fields": {
+      "main": [
+        [
+          {
+            "node": "01.08 · Current dialog history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.08 · Current dialog history": {
+      "main": [
+        [
+          {
+            "node": "01.09 · Minimize model context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
