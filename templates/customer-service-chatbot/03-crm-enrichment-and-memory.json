@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -11,8 +10,7 @@
               "type": "object"
             },
             {
-              "name": "op",
-              "type": "string"
+              "name": "op"
             },
             {
               "name": "args",
@@ -32,34 +30,7 @@
     },
     {
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "bitrix-base",
-              "name": "bitrixWebhookBaseUrl",
-              "type": "string",
-              "value": ""
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
-      },
-      "id": "23e7954e-13e3-4a78-9289-53eacacf9631",
-      "name": "Settings · Company Bitrix",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        0,
-        0
-      ],
-      "disabled": true,
-      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
-    },
-    {
-      "parameters": {
-        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"enrich\": \"facts memory_delta\"},op)||!keys(a,({\"enrich\": \"facts memory_delta\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"enrich\":\"facts memory_delta\"},op)||!keys(a,({\"enrich\":\"facts memory_delta\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
       },
       "id": "9ea4f503-2f8a-414e-81f5-69d119ee3074",
       "name": "03.01 · Require parent and evidence",
@@ -113,7 +84,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\n// Allowlisted CRM fields: fact key -> [field code, optional map from value to list option ID]. REPLACE with your own fields.\nconst rules={country:['UF_CRM_APP_COUNTRY',{KSA:'REPLACE_WITH_OPTION_ID',UAE:'REPLACE_WITH_OPTION_ID'}],interest:['UF_CRM_APP_INTEREST',{bookkeeping:'REPLACE_WITH_OPTION_ID',tax:'REPLACE_WITH_OPTION_ID',accounting_software:'REPLACE_WITH_OPTION_ID'}],current_system:['UF_CRM_APP_CURRENT_SYSTEM'],pain:['UF_CRM_APP_PAIN_POINTS']};\nconst patch={},fields=[],t=x.t;\nfor(const f of a.facts){\n if(!keys(f,'key value precision source_ref span')||!Object.hasOwn(rules,f.key)||!str(f.value,200)||!str(f.span,320)||!msg(f.source_ref)?.text.includes(f.span)||f.precision!=='exact'||a.facts.filter(g=>g?.key===f.key).length!==1){fields.push({status:'withheld'});continue}\n const [key,map]=rules[f.key],v=map?(Object.hasOwn(map,f.value)?map[f.value]:null):f.value;\n const value=f.key==='interest'?[v]:v, prior=t.fields?.[key];\n const supported=map?c.approved_evidence?.some(e=>e.key===f.key&&e.value===f.value&&e.span===f.span&&e.source_ref===f.source_ref):f.span===f.value;\n let status='restricted';\n if(v&&supported&&t.writable?.includes(key)&&Object.hasOwn(t.fields||{},key)&&!/^(unknown|none|n\\/a|test|-)$/i.test(f.value)){\n if(JSON.stringify(prior)===JSON.stringify(value))status='unchanged';\n else if(prior==null||prior===''||Array.isArray(prior)&&!prior.length){patch[key]=value;status='proposed'}else status='conflict'}\n fields.push({key:f.key,status})}\nreturn emit({...x,patch,fields});"
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\nif(!x.ctx&&x.status&&x.reason_code&&x.next_step)return emit(x);\nconst rules={country:['UF_CRM_APP_COUNTRY',{KSA:101,UAE:102}],service_type:['UF_CRM_APP_SERVICE_TYPE',{SaaS:201,FaaS:202}],interest:['UF_CRM_APP_INTEREST',{bookkeeping:301,tax:302,accounting_software:303}],bookkeeping:['UF_CRM_APP_ACCOUNTING_BOOKKEEPING_SERVICES',{yes:401,no:402}],current_system:['UF_CRM_APP_CURRENT_SYSTEM'],pain:['UF_CRM_APP_PAIN_POINTS']};\nconst patch={},fields=[],t=x.t;\nfor(const f of a.facts){\n if(!keys(f,'key value precision source_ref span')||!Object.hasOwn(rules,f.key)||!str(f.value,200)||!str(f.span,320)||!msg(f.source_ref)?.text.includes(f.span)||f.precision!=='exact'||a.facts.filter(g=>g?.key===f.key).length!==1){fields.push({status:'withheld'});continue}\n const [key,map]=rules[f.key],v=map?(Object.hasOwn(map,f.value)?map[f.value]:null):f.value;\n const value=f.key==='interest'?[v]:v, prior=t.fields?.[key];\n const supported=map?c.approved_evidence?.some(e=>e.key===f.key&&e.value===f.value&&e.span===f.span&&e.source_ref===f.source_ref):f.span===f.value;\n let status='restricted';\n if(v&&supported&&t.writable?.includes(key)&&Object.hasOwn(t.fields||{},key)&&!/^(unknown|none|n\\/a|test|-)$/i.test(f.value)){\n if(JSON.stringify(prior)===JSON.stringify(value))status='unchanged';\n else if(prior==null||prior===''||Array.isArray(prior)&&!prior.length){patch[key]=value;status='proposed'}else status='conflict'}\n fields.push({key:f.key,status})}\nreturn emit({...x,patch,fields});"
       },
       "id": "6001e6b8-504d-4f20-8f33-91003243a65f",
       "name": "03.05–06 · Build minimal allowlisted patch",
@@ -218,31 +189,404 @@
         2240,
         0
       ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b17236f1-0317-41d5-b5d8-85b981ab3942",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "23e7954e-13e3-4a78-9289-53eacacf9631",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "id": "8fbe492d-cf25-4450-b68c-9817e1e35e0c",
+      "name": "TEST · Write request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        112,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.op === 'test_write' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "97e44238-349f-4d76-a613-9670b696eb4d",
+      "name": "TEST · Plan write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Live test mode. One write to the ZZ TEST records. The IDs are fixed here and never come from the chat.\nconst x=$input.first().json,c=x.ctx||{},a=x.args||{},d=a.data||{};\nif(c.live_test!==true||c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.session!=='demo-session'||c.scope?.access!=='verified'||c.scope.company!=='1001'||c.scope.contact!=='2001')throw new Error('live test only');\nconst text=(s,n)=>String(s||'').trim().slice(0,n),own=(c.scope.targets||[]).filter(t=>/^[1-9]\\d{0,11}$/.test(t.id||''));let call;\nif(a.action==='complaint'){\n if(!text(d.summary,480)||!/^issue-[a-z0-9]+$/.test(d.issue||''))throw new Error('complaint');\n call={method:'crm.item.add',body:{entityTypeId:1100,fields:{title:'ZZ TEST Complaint - chatbot tool test, safe to delete',categoryId:9,stageId:'DT1100_9:NEW',assignedById:'REPLACE_WITH_OWNER_USER_ID',companyId:1001,contactIds:[2001],...(own.length===1?{parentId2:Number(own[0].id)}:{}),opened:'N',xmlId:d.issue,ufCrmAppSvcType:501,ufCrmAppComment:text(d.summary,480)}}};\n}else if(a.action==='book'){\n const from=Date.parse(d.start)/1000,to=Date.parse(d.end)/1000,now=Date.now()/1000;\n if(!(from>now&&to-from===1800&&from<now+21*86400))throw new Error('slot');\n call={method:'booking.v1.booking.add',body:{fields:{name:'ZZ TEST Booking - chatbot tool test',description:'Disposable',resourceIds:[7],datePeriod:{from:{timestamp:from,timezone:'Asia/Dubai'},to:{timestamp:to,timezone:'Asia/Dubai'}}}}};\n}else if(a.action==='update_deal'){\n const allowed=['UF_CRM_APP_COUNTRY','UF_CRM_APP_SERVICE_TYPE','UF_CRM_APP_INTEREST','UF_CRM_APP_ACCOUNTING_BOOKKEEPING_SERVICES','UF_CRM_APP_CURRENT_SYSTEM','UF_CRM_APP_PAIN_POINTS'];\n if(own.length!==1||!d.patch||!Object.keys(d.patch).length||Object.keys(d.patch).some(k=>!allowed.includes(k)))throw new Error('patch');\n call={method:'crm.deal.update',body:{id:Number(own[0].id),fields:d.patch,params:{REGISTER_SONET_EVENT:'N'}}};\n}else throw new Error('action');\nreturn [{json:call}];\n"
+      }
+    },
+    {
+      "id": "9f7e7c96-e4e8-43a6-a749-3a3cd53a4d4e",
+      "name": "TEST · Write to Bitrix",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        560,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b3d5c3d5-e795-4b19-b7bf-e88339745e3a",
+      "name": "TEST · Plan read-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Read the record back. A write that answered \"true\" is not proof.\nconst p=$('TEST · Plan write').first().json,r=$input.first().json,id=r.result?.item?.id??r.result?.id??r.result;\nconst ok=r.result!==undefined&&!r.error;\nif(p.method==='crm.deal.update')return [{json:{method:'crm.deal.get',body:{id:p.body.id}}}];\nif(!ok)return [{json:{method:'crm.contact.get',body:{id:2001}}}];\nif(p.method==='crm.item.add')return [{json:{method:'crm.item.get',body:{entityTypeId:1100,id}}}];\nreturn [{method:'booking.v1.booking.client.set',body:{bookingId:id,clients:[{id:2001,type:{module:'crm',code:'CONTACT'}},{id:1001,type:{module:'crm',code:'COMPANY'}}]}},{method:'booking.v1.booking.get',body:{id}},{method:'booking.v1.booking.client.list',body:{bookingId:id}}].map(json=>({json}));\n"
+      }
+    },
+    {
+      "id": "b9da8134-ee19-41c8-8c6d-f128a221ad5d",
+      "name": "TEST · Read back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1008,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5175d4de-626e-44fa-9cc0-5a7efd6159c6",
+      "name": "TEST · Write result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Compare what was asked with what Bitrix stored. Raw errors can contain the webhook address, so only a cleaned text leaves this node.\nconst p=$('TEST · Plan write').first().json,w=$('TEST · Write to Bitrix').first().json,rows=$input.all().map(v=>v.json),id=w.result?.item?.id??w.result?.id??w.result;\nconst out=(ok,extra={})=>[{json:{live_write:true,ok,method:p.method,id:typeof id==='number'?id:null,...extra}}];\nif(w.result===undefined||w.error)return out(false,{error:(String(w.error?.code||w.error||'failed')+' '+String(w.error_description||'')).replace(/https?:\\S+|rest\\/\\S+/g,'[address]').slice(0,200)});\nif(p.method==='crm.item.add'){const s=rows[0]?.result?.item||{},f=p.body.fields,checks={title:s.title===f.title,pipeline:s.categoryId===9,company:s.companyId===1001,contact:(s.contactIds||[s.contactId]).includes(2001),deal:Number(s.parentId2||0)===Number(f.parentId2||0),issue:s.xmlId===f.xmlId,text:s.ufCrmAppComment===f.ufCrmAppComment};return out(Object.values(checks).every(Boolean),{checks,stage:s.stageId})}\nif(p.method==='booking.v1.booking.add'){const s=rows[1]?.result?.booking||rows[1]?.result||{},c=rows[2]?.result?.bookingClient||rows[2]?.result?.clients||rows[2]?.result||[],f=p.body.fields,checks={time:s.datePeriod?.from?.timestamp===f.datePeriod.from.timestamp&&s.datePeriod?.to?.timestamp===f.datePeriod.to.timestamp,resource:!!s.resourceIds?.includes(7),client:Array.isArray(c)&&c.some(v=>Number(v.id)===2001)};return out(Object.values(checks).every(Boolean),{checks})}\nconst s=rows[0]?.result||{},norm=v=>JSON.stringify(Array.isArray(v)?v.map(String):String(v)),checks=Object.fromEntries(Object.entries(p.body.fields).map(([k,v])=>[k,norm(s[k])===norm(v)]));\nreturn out(Object.values(checks).every(Boolean),{checks,id:p.body.id});\n"
+      }
+    },
+    {
+      "id": "71f27cf1-a17c-4b8f-bac1-d99886b637d4",
+      "name": "Memory · Save request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        336,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.op === 'save_memory' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6f4a42a9-ebe3-47be-a793-47fee049f6ba",
+      "name": "Memory · Plan current read",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// Save memory after a reply. The records come from the verified customer scope, never from the message text.\nconst x=$input.first().json,c=x.ctx||{},s=c.scope||{};\nconst id=v=>/^[1-9]\\d{0,11}$/.test(String(v||''));\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.trusted!==true||c.owner!=='bot'||s.access!=='verified'||!s.permissions?.includes('enrich')||!id(s.contact)||!id(s.company))throw new Error('memory: customer not verified');\nconst deals=(s.targets||[]).filter(t=>t.active===true&&t.company===s.company&&t.contact===s.contact&&id(t.id));\n// With several open deals it is not clear which one the chat is about, so only the contact is updated.\nconst calls=[{method:'crm.contact.get',body:{id:Number(s.contact)}}];\nif(deals.length===1)calls.push({method:'crm.deal.get',body:{id:Number(deals[0].id)}});\nreturn calls.map(json=>({json}));\n"
+      }
+    },
+    {
+      "id": "6d7ca8d5-8df9-4f9a-9820-f2ce175cbc8e",
+      "name": "Memory · Read current",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        784,
+        760
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 200
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "69685e65-26e7-477a-946f-642b516605be",
+      "name": "Memory · Compare and plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// Compare the new details with what Bitrix holds right now, and write only what changed.\n// While this is false, only records whose name starts with \"ZZ TEST\" can be written.\nconst REAL_CUSTOMERS=false;\nconst x=$('Memory · Save request?').first().json,c=x.ctx,a=x.args||{},s=c.scope,[p,d]=$input.all().map(v=>v.json);\n// Memory fields on contacts and deals. Lines look like \"country = UAE | 2026-01-15 09:30 UTC\". Staff can edit or delete lines.\nconst M={context:'UF_CRM_APP_BOT_CONTEXT',summary:'UF_CRM_APP_BOT_LAST_SUMMARY',pending:'UF_CRM_APP_BOT_PENDING_REQUESTS',last:'UF_CRM_APP_BOT_LAST_MESSAGE_ID',at:'UF_CRM_APP_BOT_MEMORY_UPDATED_AT'};\nconst lines=s=>String(s||'').split(/\\r?\\n/).map(v=>v.trim()).filter(Boolean);\nconst readMemory=o=>{const facts={},notes=[],pending=[];\n for(const l of lines(o?.[M.context])){const m=l.match(/^(country|service_type|interest|bookkeeping|current_system|pain) = (.{1,200}?)(?: \\| (\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d) UTC)?$/);if(m)facts[m[1]]={value:m[2],on:m[3]||''};else notes.push(l.slice(0,300))}\n for(const l of lines(o?.[M.pending])){const m=l.match(/^([a-z][a-z0-9_]{1,60}) \\| (.{1,120}?) \\| since (\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d) UTC$/i);if(m)pending.push({intent:m[1],needed:m[2],since:m[3]});else notes.push(l.slice(0,300))}\n return {facts,notes,pending,summary:String(o?.[M.summary]||'').slice(0,800),last:String(o?.[M.last]||''),at:Date.parse(o?.[M.at]||'')||0}};\n// Contact and deal are saved together. A line that is missing on one of them, although that record was saved after the line was added, was deleted by staff and stays deleted.\nconst joinMemory=(a,b)=>{const gone=(on,other)=>!!on&&other.at>=Date.parse(on.replace(' ','T')+'Z'),facts={},pending=[];\n for(const k of new Set([...Object.keys(a.facts),...Object.keys(b.facts)])){const p=a.facts[k],q=b.facts[k];if(p&&q)facts[k]=q.on>p.on?q:p;else if(!gone((p||q).on,p?b:a))facts[k]=p||q}\n for(const [from,other] of [[a,b],[b,a]])for(const p of from.pending)if(!pending.some(v=>v.intent===p.intent)&&(other.pending.some(v=>v.intent===p.intent)||!gone(p.since,other)))pending.push(p);\n const newest=b.at>a.at?b:a;\n return {facts,notes:[...new Set([...a.notes,...b.notes])],pending,summary:newest.summary,last:newest.last,at:newest.at}};\nconst stop=reason=>[{json:{skip:true,reason}}],contact=p?.result,asked=$('Memory · Plan current read').all().length>1;\nif(!contact||String(contact.ID)!==String(s.contact))return stop('contact_not_readable');\nlet deal=d?.result||null;\nif(asked&&!deal)return stop('deal_not_readable');\nif(deal&&(String(deal.COMPANY_ID)!==String(s.company)||String(deal.CONTACT_ID)!==String(s.contact)))return stop('deal_belongs_to_someone_else');\nif(deal&&deal.CLOSED==='Y')deal=null;\nconst test=v=>/^ZZ TEST/.test(v||'');\nif(!REAL_CUSTOMERS&&(!test(contact.NAME)||deal&&!test(deal.TITLE)))return stop('real_customers_are_off');\nconst old=joinMemory(readMemory(contact),deal?readMemory(deal):readMemory(null)),turn=String(c.turn_ref||c.event_key||'').slice(0,120);\nif(!turn)return stop('no_turn_reference');\nif(old.last===turn)return stop('already_saved');\nconst day=new Date(Date.parse(c.received_at)||Date.now()).toISOString().slice(0,16).replace('T',' ');\n// No phone numbers, e-mail addresses, links or long numbers in memory. One line per detail.\nconst safe=(v,n)=>String(v||'').replace(/https?:\\S+|\\S+@\\S+/g,' ').replace(/[\\d\\u0660-\\u0669][\\d\\u0660-\\u0669 ()+-]{6,}[\\d\\u0660-\\u0669]/g,' ').replace(/[|\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim().slice(0,n);\nconst facts={...old.facts};let changed=false;\nfor(const f of a.facts||[]){const v=safe(f?.value,200);if(['country','service_type','interest','bookkeeping','current_system','pain'].includes(f?.key)&&f.precision==='exact'&&v&&facts[f.key]?.value!==v){facts[f.key]={value:v,on:day};changed=true}}\nconst closed=(a.closed||[]).filter(k=>typeof k==='string'),pending=old.pending.filter(q=>!closed.includes(q.intent));if(pending.length!==old.pending.length)changed=true;\nlet full=false;\nfor(const q of a.memory_delta?.pending_requests||[]){const intent=String(q?.intent||''),needed=safe(q?.needed_input,120);if(!/^[a-z][a-z0-9_]{1,60}$/i.test(intent)||!needed||closed.includes(intent)||pending.some(v=>v.intent===intent))continue;if(pending.length>=8){full=true;continue}pending.push({intent,needed,since:day});changed=true}\nconst summary=safe(a.memory_delta?.recent_summary,400)||old.summary,now=new Date(Date.parse(c.received_at)||Date.now()).toISOString().slice(0,19)+'+00:00';\nconst context=[...Object.entries(facts).map(([k,v])=>k+' = '+v.value+(v.on?' | '+v.on+' UTC':'')),...old.notes].join('\\n').slice(0,1500);\nconst memory={[M.context]:context,[M.summary]:summary,[M.pending]:pending.map(q=>q.intent+' | '+q.needed+' | since '+q.since+' UTC').join('\\n'),[M.last]:turn,[M.at]:now};\n// CRM details: fill empty fields only. A value that staff saved meanwhile is kept.\nconst allowed=['UF_CRM_APP_COUNTRY','UF_CRM_APP_SERVICE_TYPE','UF_CRM_APP_INTEREST','UF_CRM_APP_ACCOUNTING_BOOKKEEPING_SERVICES','UF_CRM_APP_CURRENT_SYSTEM','UF_CRM_APP_PAIN_POINTS'];\nconst empty=v=>v===null||v===undefined||v===''||v===false||Array.isArray(v)&&!v.length,patch=deal?Object.fromEntries(Object.entries(a.patch||{}).filter(([k])=>allowed.includes(k)&&k in deal&&empty(deal[k]))):{};\nif(!changed&&!Object.keys(patch).length&&summary===old.summary)return stop('nothing_new');\nconst calls=[{method:'crm.contact.update',body:{id:Number(contact.ID),fields:memory,params:{REGISTER_SONET_EVENT:'N'}}}];\n// Every deal update starts several Bitrix workflows. So the deal is updated only for new details or requests, or when a new conversation starts.\nif(deal&&(changed||Object.keys(patch).length||Date.parse(now)-readMemory(deal).at>43200000))calls.push({method:'crm.deal.update',body:{id:Number(deal.ID),fields:{...patch,...memory},params:{REGISTER_SONET_EVENT:'N'}}});\nreturn calls.map(v=>({json:{...v,full}}));\n"
+      }
+    },
+    {
+      "id": "2f742e44-29b9-4c84-9559-55f9578e60fa",
+      "name": "Memory · Anything to write?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1232,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a937ddcf-a7ec-4366-b479-8be7a75c477a",
+      "name": "Memory · Write to Bitrix",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1456,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 200
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "8c00d1f1-b3a4-4316-ab6b-477b34c59564",
+      "name": "Memory · Plan read-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        680
+      ],
+      "parameters": {
+        "jsCode": "// Read every changed record again. A write that answered \"true\" is not proof.\nreturn $('Memory · Compare and plan').all().map(v=>v.json).map(p=>({json:{method:p.method.replace('update','get'),body:{id:p.body.id}}}));\n"
+      }
+    },
+    {
+      "id": "68db1918-02a0-411d-b895-7906bece8dcf",
+      "name": "Memory · Read back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1904,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 200
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "caea2671-4c1d-44f2-8b95-f6ad11bc9be0",
+      "name": "Memory · Save result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2128,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// Raw errors can contain the webhook address, so only cleaned values leave this node.\nconst plan=$('Memory · Compare and plan').all().map(v=>v.json),rows=$input.all().map(v=>v.json);\nif(plan[0]?.skip)return [{json:{memory_saved:false,ok:['already_saved','nothing_new'].includes(plan[0].reason),reason:plan[0].reason}}];\nconst text=v=>String(v??'').replace(/\\r\\n/g,'\\n').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'\"').trim();\nconst same=(k,a,b)=>k.endsWith('UPDATED_AT')?Date.parse(a)===Date.parse(b):Array.isArray(b)?JSON.stringify((a||[]).map(String))===JSON.stringify(b.map(String)):text(a)===text(b);\nconst saved=plan.map((p,n)=>{const got=rows[n]?.result||{},failed=Object.entries(p.body.fields).filter(([k,v])=>!same(k,got[k],v)).map(([k])=>k);return {record:p.method.split('.')[1],id:p.body.id,ok:!failed.length,failed,details:Object.keys(p.body.fields).filter(k=>!k.includes('APP_BOT_')).length}});\nreturn [{json:{memory_saved:saved.every(v=>v.ok),ok:saved.every(v=>v.ok),saved,full:plan[0].full===true,memory:Object.fromEntries(Object.entries(plan[0].body.fields).map(([k,v])=>[k.replace('UF_CRM_APP_BOT_',''),v]))}}];\n"
+      }
     }
   ],
   "connections": {
-    "03.01 · Main conversation only": {
-      "main": [
-        [
-          {
-            "node": "Settings · Company Bitrix",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Settings · Company Bitrix": {
-      "main": [
-        [
-          {
-            "node": "03.01 · Require parent and evidence",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "03.01 · Require parent and evidence": {
       "main": [
         [
@@ -287,6 +631,28 @@
         ]
       ]
     },
+    "03.09 · Apply approved differences": {
+      "main": [
+        [
+          {
+            "node": "03.10 · Verify fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03.10 · Verify fields": {
+      "main": [
+        [
+          {
+            "node": "03.11 · Report differences without persistence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "03.07 · Merge pending requests and two summaries": {
       "main": [
         [
@@ -309,22 +675,186 @@
         ]
       ]
     },
-    "03.09 · Apply approved differences": {
+    "03.01 · Main conversation only": {
       "main": [
         [
           {
-            "node": "03.10 · Verify fields",
+            "node": "Settings · Company Bitrix",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "03.10 · Verify fields": {
+    "Settings · Company Bitrix": {
       "main": [
         [
           {
-            "node": "03.11 · Report differences without persistence",
+            "node": "TEST · Write request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Write request?": {
+      "main": [
+        [
+          {
+            "node": "TEST · Plan write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Memory · Save request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Plan write": {
+      "main": [
+        [
+          {
+            "node": "TEST · Write to Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Write to Bitrix": {
+      "main": [
+        [
+          {
+            "node": "TEST · Plan read-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Plan read-back": {
+      "main": [
+        [
+          {
+            "node": "TEST · Read back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Read back": {
+      "main": [
+        [
+          {
+            "node": "TEST · Write result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Save request?": {
+      "main": [
+        [
+          {
+            "node": "Memory · Plan current read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03.01 · Require parent and evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Plan current read": {
+      "main": [
+        [
+          {
+            "node": "Memory · Read current",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Read current": {
+      "main": [
+        [
+          {
+            "node": "Memory · Compare and plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Compare and plan": {
+      "main": [
+        [
+          {
+            "node": "Memory · Anything to write?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Anything to write?": {
+      "main": [
+        [
+          {
+            "node": "Memory · Write to Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Memory · Save result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Write to Bitrix": {
+      "main": [
+        [
+          {
+            "node": "Memory · Plan read-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Plan read-back": {
+      "main": [
+        [
+          {
+            "node": "Memory · Read back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory · Read back": {
+      "main": [
+        [
+          {
+            "node": "Memory · Save result",
             "type": "main",
             "index": 0
           }
