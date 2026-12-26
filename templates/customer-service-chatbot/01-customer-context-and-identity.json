@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -11,8 +10,7 @@
               "type": "object"
             },
             {
-              "name": "op",
-              "type": "string"
+              "name": "op"
             },
             {
               "name": "args",
@@ -32,34 +30,7 @@
     },
     {
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "bitrix-base",
-              "name": "bitrixWebhookBaseUrl",
-              "type": "string",
-              "value": ""
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
-      },
-      "id": "f32bd100-089d-4286-a8f6-97440df1ed31",
-      "name": "Settings · Company Bitrix",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        0,
-        0
-      ],
-      "disabled": true,
-      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
-    },
-    {
-      "parameters": {
-        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"context\": \"\"},op)||!keys(a,({\"context\": \"\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
+        "jsCode": "const rows=$input.all(), x=rows[0]?.json??{}, c=x.ctx??{}, a=x.args??{}, op=x.op;\nconst emit=json=>[{json}], result=(status,reason_code,safe_data={},missing_fields=[],next_step='stop',extra={})=>emit({operation_ref:c.operation_ref||'unbound',status,reason_code,safe_data,evidence_refs:[],missing_fields,field_results:[],next_step,...extra});\nconst reject=r=>result('rejected',r), need=(...fields)=>result('needs_input','clarify',{},fields,'clarify'), hold=(r,extra={})=>result('failed',r,{},[],'staff',extra);\nconst str=(s,n=128)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;\nconst obj=o=>o&&typeof o==='object'&&!Array.isArray(o), keys=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.split(' ').includes(t));\nconst ref=s=>str(s)&&/^[a-zA-Z0-9_.:-]+$/.test(s), msg=r=>ref(r)&&c.messages?.find(m=>m.ref===r&&m.role==='customer');\nif(rows.length!==1)return reject('single_item_required');\n\nif(!keys(x,'ctx op args')||!obj(x.args)||!Object.hasOwn({\"context\":\"\"},op)||!keys(a,({\"context\":\"\"})[op]))return reject('invalid_contract');\nif(c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.channel!=='REPLACE_WITH_OPEN_LINE_ID'||c.trusted!==true||![c.dialog,c.session,c.sender,c.turn_ref,c.operation_ref,c.integration,c.event_key].every(ref)||!Number.isSafeInteger(c.revision)||c.revision<1||c.revision!==c.latest||c.owner!=='bot'||!ref(c.owner_revision)||!Array.isArray(c.messages)||!c.messages.length||c.messages.some(m=>!ref(m.ref)||m.role!=='customer'||!str(m.text,4000)))return reject('scope_or_revision');\nreturn emit(x);"
       },
       "id": "fd05ce9c-8ea2-44cf-a685-c246e5d1087a",
       "name": "01.01 · Check session and latest turn",
@@ -248,31 +219,351 @@
         2016,
         0
       ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b17236f1-0317-41d5-b5d8-85b981ab3942",
+              "name": "bitrixWebhookBaseUrl",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "f32bd100-089d-4286-a8f6-97440df1ed31",
+      "name": "Settings · Company Bitrix",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true,
+      "notes": "Configuration only. Keep this node disabled so its value is not copied to execution items. Fixed base URL only, including the trailing slash. Plaintext in workflow history and exports. Use a restricted temporary demo webhook only."
+    },
+    {
+      "id": "a8bee2d6-d096-447e-a675-63b6537341cd",
+      "name": "TEST · Read request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        112,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.op === 'test_read' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d741a84e-0e18-4588-a409-89971db68baf",
+      "name": "TEST · Plan reads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Live test mode. Reads only the ZZ TEST records. The IDs are fixed here and never come from the chat.\nconst x=$input.first().json,c=x.ctx||{};\nif(c.live_test!==true||c.tenant!=='REPLACE_WITH_BITRIX24_PORTAL_DOMAIN'||c.session!=='demo-session')throw new Error('live test only');\nconst now=Math.floor(Date.now()/1000);\nreturn [\n {method:'crm.deal.list',body:{filter:{COMPANY_ID:1001,CONTACT_ID:2001,CLOSED:'N'},order:{ID:'ASC'},select:['*','UF_*']}},\n {method:'crm.item.list',body:{entityTypeId:1100,filter:{categoryId:9,companyId:1001,contactId:2001},order:{id:'DESC'},select:['id','title','xmlId','stageId','updatedTime','companyId','contactId']}},\n {method:'booking.v1.booking.list',body:{filter:{resourceId:[7],within:{dateFrom:now-3600,dateTo:now+21*86400}},order:{id:'ASC'}}},\n {method:'crm.contact.get',body:{id:2001}}\n].map(json=>({json}));\n"
+      }
+    },
+    {
+      "id": "b58d2f13-c839-4dc0-9511-36dfa7cad5e8",
+      "name": "TEST · Read from Bitrix",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        560,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "818904b8-b4f0-4adc-9d56-d064cae4a7f9",
+      "name": "TEST · Read result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Keep only the fields the agent needs, and only from ZZ TEST records.\nconst [d,i,b,p]=$input.all().map(v=>v.json),test=s=>/^ZZ TEST/.test(s||'');\n// Memory fields on contacts and deals. Lines look like \"country = UAE | 2026-01-15 09:30 UTC\". Staff can edit or delete lines.\nconst M={context:'UF_CRM_APP_BOT_CONTEXT',summary:'UF_CRM_APP_BOT_LAST_SUMMARY',pending:'UF_CRM_APP_BOT_PENDING_REQUESTS',last:'UF_CRM_APP_BOT_LAST_MESSAGE_ID',at:'UF_CRM_APP_BOT_MEMORY_UPDATED_AT'};\nconst lines=s=>String(s||'').split(/\\r?\\n/).map(v=>v.trim()).filter(Boolean);\nconst readMemory=o=>{const facts={},notes=[],pending=[];\n for(const l of lines(o?.[M.context])){const m=l.match(/^(country|service_type|interest|bookkeeping|current_system|pain) = (.{1,200}?)(?: \\| (\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d) UTC)?$/);if(m)facts[m[1]]={value:m[2],on:m[3]||''};else notes.push(l.slice(0,300))}\n for(const l of lines(o?.[M.pending])){const m=l.match(/^([a-z][a-z0-9_]{1,60}) \\| (.{1,120}?) \\| since (\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d) UTC$/i);if(m)pending.push({intent:m[1],needed:m[2],since:m[3]});else notes.push(l.slice(0,300))}\n return {facts,notes,pending,summary:String(o?.[M.summary]||'').slice(0,800),last:String(o?.[M.last]||''),at:Date.parse(o?.[M.at]||'')||0}};\n// Contact and deal are saved together. A line that is missing on one of them, although that record was saved after the line was added, was deleted by staff and stays deleted.\nconst joinMemory=(a,b)=>{const gone=(on,other)=>!!on&&other.at>=Date.parse(on.replace(' ','T')+'Z'),facts={},pending=[];\n for(const k of new Set([...Object.keys(a.facts),...Object.keys(b.facts)])){const p=a.facts[k],q=b.facts[k];if(p&&q)facts[k]=q.on>p.on?q:p;else if(!gone((p||q).on,p?b:a))facts[k]=p||q}\n for(const [from,other] of [[a,b],[b,a]])for(const p of from.pending)if(!pending.some(v=>v.intent===p.intent)&&(other.pending.some(v=>v.intent===p.intent)||!gone(p.since,other)))pending.push(p);\n const newest=b.at>a.at?b:a;\n return {facts,notes:[...new Set([...a.notes,...b.notes])],pending,summary:newest.summary,last:newest.last,at:newest.at}};\nconst deals=(Array.isArray(d?.result)?d.result:[]).filter(v=>test(v.TITLE)&&String(v.COMPANY_ID)==='1001'&&String(v.CONTACT_ID)==='2001').slice(0,5),contact=p?.result&&test(p.result.NAME)?p.result:null;\nconst num=v=>v===null||v===undefined||v===''||v===false?'':/^\\d+$/.test(String(v))?Number(v):v;\nconst names=['UF_CRM_APP_COUNTRY','UF_CRM_APP_SERVICE_TYPE','UF_CRM_APP_INTEREST','UF_CRM_APP_ACCOUNTING_BOOKKEEPING_SERVICES','UF_CRM_APP_CURRENT_SYSTEM','UF_CRM_APP_PAIN_POINTS'];\nconst fields=deal=>Object.fromEntries(names.filter(n=>n in deal).map(n=>[n,n==='UF_CRM_APP_INTEREST'?(Array.isArray(deal[n])?deal[n].map(Number):[]):/COUNTRY|SERVICE/.test(n)?num(deal[n]):String(deal[n]||'')]));\nreturn [{json:{live_read:true,ok:!!deals.length&&!!contact,deals:deals.map(deal=>({id:String(deal.ID),category:Number(deal.CATEGORY_ID),version:String(Date.parse(deal.DATE_MODIFY)),fields:fields(deal)})),\n memory:contact?joinMemory(readMemory(contact),readMemory(deals.length===1?deals[0]:null)):null,\n complaints:(i?.result?.items||[]).filter(v=>test(v.title)).map(v=>({id:v.id,issue:v.xmlId||'',stage:v.stageId,updated:v.updatedTime})),\n can_book:Array.isArray(b?.result?.booking),bookings:(b?.result?.booking||[]).filter(v=>test(v.name)&&v.resourceIds?.includes(7)).map(v=>({id:v.id,from:v.datePeriod.from.timestamp,to:v.datePeriod.to.timestamp}))}}];\n"
+      }
+    },
+    {
+      "id": "57630d16-066a-440d-aae5-eb6e15c164d5",
+      "name": "Inbox · Bitrix job?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        112,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ['read_chat','voice','alert'].includes($json.op) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "notes": "Reads the bot chat, fetches voice notes and sends failure alerts. The Bitrix address stays in this workflow."
+    },
+    {
+      "id": "6a7b9bf4-5154-4b15-b125-5be406adc817",
+      "name": "Inbox · Plan Bitrix job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        800
+      ],
+      "parameters": {
+        "jsCode": "// Bitrix jobs for the main conversation and for failure alerts.\nconst x=$input.first().json,a=x.args||{},OWNER='REPLACE_WITH_OWNER_USER_ID',BOT='REPLACE_WITH_EXCLUDED_BOT_ID',digits=v=>/^[1-9]\\d{0,14}$/.test(String(v||''));\n// This connection belongs to the owner user, so it can read only that user's own chat with the bot.\nif(x.op==='read_chat'){if(String(a.dialog)!==String(OWNER))throw new Error('chat not readable');return [{json:{op:x.op,method:'im.dialog.messages.get',body:{DIALOG_ID:BOT,LIMIT:30}}}]}\nif(x.op==='voice'){if(!digits(a.id))throw new Error('file id');return [{json:{op:x.op,ext:String(a.ext||''),size:Number(a.size)||0,method:'im.v2.File.download',body:{dialogId:BOT,fileId:Number(a.id)}}}]}\nconst text={send:'A reply was not sent.',delivery:'A reply did not appear in the chat.',memory:'Customer memory was not saved.',action:'A booking or complaint was not saved.',voice:'A voice note could not be processed.',table:'The message table is not available.',workflow:'A workflow stopped with an error.'}[a.kind];\nif(x.op!=='alert'||!text)throw new Error('unknown job');\nconst clean=s=>String(s||'').replace(/https?:\\S+|\\S*rest\\/\\S+|\\S+@\\S+/g,'[removed]').replace(/[\\[\\]]/g,' ').slice(0,160);\n// The same kind of alert replaces the previous one, so a long fault does not fill the list.\nreturn [{json:{op:'alert',method:'im.notify.system.add',body:{USER_ID:OWNER,MESSAGE:'Company chatbot: '+text+' Detail: '+clean(a.detail)+'.'+(digits(a.chat)?' Chat: '+a.chat+'.':'')+' Time: '+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC.',TAG:'APP_BOT_'+a.kind.toUpperCase(),CLIENT_ID:'company-chatbot'}}}];\n"
+      }
+    },
+    {
+      "id": "79f7f2a3-27fc-49fe-8297-05f714216160",
+      "name": "Inbox · Call Bitrix",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        560,
+        800
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const m = String($('Settings · Company Bitrix').params.assignments.assignments.find(a => a.name === 'bitrixWebhookBaseUrl').value || '').trim().match(/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\/rest\\/(?:api\\/)?([1-9][0-9]*)\\/([A-Za-z0-9_-]{8,128})\\/?$/); if (!m) throw new Error('Invalid Company Bitrix webhook base URL'); return 'https://REPLACE_WITH_BITRIX24_PORTAL_DOMAIN/rest/' + m[1] + '/' + m[2] + '/' + $json.method + '.json'; })() }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d96d2434-8657-430b-873e-77414f70819f",
+      "name": "Inbox · Job result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        800
+      ],
+      "parameters": {
+        "jsCode": "// Only cleaned values leave this step. A raw error can contain the connection address.\nconst p=$('Inbox · Plan Bitrix job').first().json,x=$input.first().json,r=x.result;\nif(p.op==='alert')return [{json:{ok:Number(r)>0}}];\nif(p.op==='voice'){const url=String(r?.downloadUrl||''),ok=/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.[a-z]+\\//.test(url)&&p.size<=8000000;return [{json:ok?{ok,download:url}:{ok:false,technical:!url,reason:url?'too_large':'no_download_link'}}]}\nif(!Array.isArray(r?.messages))return [{json:{ok:false}}];\nconst files=new Map((Array.isArray(r.files)?r.files:Object.values(r.files||{})).map(f=>[String(f.id),f])),sound=['mp3','ogg','oga','opus','m4a','wav','webm','aac','flac'];\nreturn [{json:{ok:true,messages:r.messages.map(m=>{const f=files.get(String([].concat(m.params?.FILE_ID||[])[0])),ext=String(f?.extension||'').toLowerCase();\n return {id:m.id,date:m.date,text:String(m.text||'').slice(0,3500),customer:String(m.author_id)==='REPLACE_WITH_OWNER_USER_ID',bot:String(m.author_id)==='REPLACE_WITH_EXCLUDED_BOT_ID',...(f||m.params?.FILE_ID?{file:{id:f?.id,ext,size:Number(f?.size)||0,audio:!!f&&(f.type==='audio'||f.type!=='video'&&sound.includes(ext))}}:{})}})}}];\n"
+      }
+    },
+    {
+      "id": "3a45a21e-7900-4057-a8ca-687d9eedd9eb",
+      "name": "Voice · Download?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1008,
+        800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.download }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "669f69a3-7ebe-48f6-8cce-4d96e83b385c",
+      "name": "Voice · Download",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1232,
+        800
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.download }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1658489a-0a04-4d7d-8d24-88c70231f4c0",
+      "name": "Voice · Prepare audio",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        800
+      ],
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "data",
+        "destinationKey": "audio",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5d4340bc-16c0-48db-a614-963ccbe4f438",
+      "name": "Voice · Transcribe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1680,
+        800
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'mistralai/voxtral-small-transcribe-3-1', input_audio: { data: $json.audio || '', format: ({ oga: 'ogg', opus: 'ogg' })[$('Inbox · Plan Bitrix job').first().json.ext] || $('Inbox · Plan Bitrix job').first().json.ext } } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "The voice note goes to Mistral through OpenRouter.",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "748ffd4c-ab41-466d-a1fb-e3c94348a47a",
+      "name": "Voice · Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        800
+      ],
+      "parameters": {
+        "jsCode": "// The transcript, or the step that failed. No address leaves this step.\nconst x=$input.first().json,text=typeof x.text==='string'?x.text.replace(/\\s+/g,' ').trim().slice(0,1500):'';\nif((text.match(/\\p{L}/gu)||[]).length>1)return [{json:{ok:true,text}}];\nif(typeof x.text==='string')return [{json:{ok:false,technical:false,reason:'nothing_heard'}}];\nconst file=$('Voice · Download').first(),audio=$('Voice · Prepare audio').first().json.audio,e=x.error||{};\nconst step=!file.binary?'download_failed':!audio?'audio_not_readable':'transcription_failed';\nconst why=String(typeof e==='string'?e:e.description||e.message||'').replace(/https?:\\S+/g,'').slice(0,100);\nreturn [{json:{ok:false,technical:true,reason:step+(e.status||e.httpCode?' '+(e.status||e.httpCode):'')+(why?' '+why:'')}}];\n"
+      }
+    },
+    {
+      "id": "ca5ffde1-7577-4227-ab83-dbd99cfeaa88",
+      "name": "Inbox · Return result",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1232,
+        980
+      ],
+      "parameters": {},
+      "notes": "The caller reads the first output of the last step, so the result must not end on an IF node."
     }
   ],
   "connections": {
-    "01.01 · Main conversation only": {
-      "main": [
-        [
-          {
-            "node": "Settings · Company Bitrix",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Settings · Company Bitrix": {
-      "main": [
-        [
-          {
-            "node": "01.01 · Check session and latest turn",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "01.01 · Check session and latest turn": {
       "main": [
         [
@@ -355,6 +646,170 @@
         [
           {
             "node": "01.09 · Minimize model context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01.01 · Main conversation only": {
+      "main": [
+        [
+          {
+            "node": "Settings · Company Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Read request?": {
+      "main": [
+        [
+          {
+            "node": "TEST · Plan reads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "01.01 · Check session and latest turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Plan reads": {
+      "main": [
+        [
+          {
+            "node": "TEST · Read from Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST · Read from Bitrix": {
+      "main": [
+        [
+          {
+            "node": "TEST · Read result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings · Company Bitrix": {
+      "main": [
+        [
+          {
+            "node": "Inbox · Bitrix job?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbox · Bitrix job?": {
+      "main": [
+        [
+          {
+            "node": "Inbox · Plan Bitrix job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TEST · Read request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbox · Plan Bitrix job": {
+      "main": [
+        [
+          {
+            "node": "Inbox · Call Bitrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbox · Call Bitrix": {
+      "main": [
+        [
+          {
+            "node": "Inbox · Job result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbox · Job result": {
+      "main": [
+        [
+          {
+            "node": "Voice · Download?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice · Download?": {
+      "main": [
+        [
+          {
+            "node": "Voice · Download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inbox · Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice · Download": {
+      "main": [
+        [
+          {
+            "node": "Voice · Prepare audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice · Prepare audio": {
+      "main": [
+        [
+          {
+            "node": "Voice · Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice · Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Voice · Result",
             "type": "main",
             "index": 0
           }
